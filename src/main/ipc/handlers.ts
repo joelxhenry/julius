@@ -11,6 +11,7 @@ import { BackupController } from '../controllers/BackupController';
 // Track which handlers have been registered to avoid duplicates
 let configHandlersRegistered = false;
 let dataHandlersRegistered = false;
+let machineHeartbeatScheduler: MachineHeartbeatScheduler | null = null;
 
 // Import services
 import {
@@ -91,7 +92,10 @@ import {
   ReportController,
   ExportController,
   ErrorLogController,
+  MachineController,
 } from '../controllers';
+import { MachineService } from '../services/MachineService';
+import { MachineHeartbeatScheduler } from '../machines/MachineHeartbeatScheduler';
 
 import { DatabaseSettingsService } from '../services/DatabaseSettingsService';
 import { DatabaseSettingsController } from '../controllers/DatabaseSettingsController';
@@ -107,6 +111,11 @@ function removeHandler(channel: IpcChannel) {
 
 // Remove all data handlers (called before re-registering)
 function removeDataHandlers() {
+  // The heartbeat scheduler holds the outgoing db connection; stop it before
+  // that connection is torn down/replaced.
+  machineHeartbeatScheduler?.stop();
+  machineHeartbeatScheduler = null;
+
   // Remove all IpcChannel handlers
   Object.values(IpcChannel).forEach((channel) => {
     if (!channel.startsWith('db:get-config') &&
@@ -383,6 +392,7 @@ function registerDataHandlers() {
   const accessOverrideService = new AccessOverrideService(db);
   const roleService = new RoleService(db);
   const userSessionService = new UserSessionService(db);
+  const machineService = new MachineService(db);
   const paymentTransactionService = new PaymentTransactionService(db, paymentService, invoiceService, creditNoteService);
   const imageStorageService = new ImageStorageService();
   // Initialize system settings defaults and then storage from settings
@@ -435,6 +445,7 @@ function registerDataHandlers() {
   const accessOverrideController = new AccessOverrideController(accessOverrideService);
   const roleController = new RoleController(roleService);
   const userSessionController = new UserSessionController(userSessionService);
+  const machineController = new MachineController(machineService);
   const printController = new PrintController(printService);
 
   // ===== BRANCH HANDLERS =====
@@ -747,9 +758,19 @@ function registerDataHandlers() {
   ipcMain.handle(IpcChannel.GET_ACCESS_OVERRIDES, (_, params: any = {}) => accessOverrideController.getRecent(params));
 
   // ===== USER SESSION (LOGIN/LOGOUT) TRACKING HANDLERS =====
-  ipcMain.handle(IpcChannel.RECORD_USER_LOGIN, (_, data: any) => userSessionController.recordLogin(data));
+  ipcMain.handle(IpcChannel.RECORD_USER_LOGIN, (_, data: any) =>
+    userSessionController.recordLogin({ ...data, machineId: new ConfigManager().getMachineIdentity().machineId })
+  );
   ipcMain.handle(IpcChannel.RECORD_USER_LOGOUT, (_, { id, reason }: { id: number; reason?: 'manual' | 'idle_timeout' }) => userSessionController.recordLogout(id, reason));
   ipcMain.handle(IpcChannel.GET_USER_SESSIONS, (_, params: any = {}) => userSessionController.getPaginated(params));
+
+  // ===== MACHINES DASHBOARD HANDLERS =====
+  ipcMain.handle(IpcChannel.LIST_MACHINES, () => machineController.listMachines());
+  ipcMain.handle(IpcChannel.TRIGGER_MACHINE_UPDATE_CHECK, (_, { machineId }: { machineId: string }) =>
+    machineController.triggerUpdateCheck(machineId)
+  );
+  machineHeartbeatScheduler = new MachineHeartbeatScheduler(db);
+  machineHeartbeatScheduler.start();
 
   // ===== ERROR LOG HANDLERS =====
   ipcMain.handle(IpcChannel.GET_ERROR_LOGS, (_, params: any = {}) => errorLogController.getPaginated(params));

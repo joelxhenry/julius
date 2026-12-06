@@ -39,3 +39,6 @@ export * from './settings';
 export * from './accessOverrides';
 export * from './userSessions';
 export * from './errorLogs';
+
+// Machine Tracking
+export * from './machines';

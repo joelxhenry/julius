@@ -239,6 +239,13 @@
       "when": 1795227298527,
       "tag": "0033_freezing_ender_wiggin",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1795321681357,
+      "tag": "0034_early_jocasta",
+      "breakpoints": true
     }
   ]
 }

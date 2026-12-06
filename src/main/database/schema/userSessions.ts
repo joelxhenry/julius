@@ -11,6 +11,9 @@ export const userSessions = pgTable('user_sessions', {
   // Snapshot of the signed-in user, kept even if the employee record changes later
   employeeName: varchar('employee_name', { length: 120 }),
   username: varchar('username', { length: 50 }),
+  // Which machine this session was opened on (ConfigManager's machineId); null
+  // for sessions recorded before machine tracking existed.
+  machineId: varchar('machine_id', { length: 64 }),
 
   loginAt: timestamp('login_at').notNull().defaultNow(),
   logoutAt: timestamp('logout_at'),
@@ -19,6 +22,7 @@ export const userSessions = pgTable('user_sessions', {
 }, (table) => [
   index('idx_user_sessions_employee').on(table.employeeId),
   index('idx_user_sessions_login').on(table.loginAt),
+  index('idx_user_sessions_machine').on(table.machineId),
 ]);
 
 // Export types

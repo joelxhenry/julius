@@ -62,6 +62,18 @@ export const PERMISSIONS: PermissionDefinition[] = [
     description: 'View system error logs for troubleshooting',
     category: 'Administration',
   },
+  {
+    code: 'VIEW_MACHINES',
+    label: 'View Machines Dashboard',
+    description: "View every machine's online status, app version, and who's logged in where",
+    category: 'Administration',
+  },
+  {
+    code: 'MANAGE_MACHINES',
+    label: 'Manage Machines',
+    description: 'Trigger a remote update check on another machine',
+    category: 'Administration',
+  },
 
   // ===== Dashboard =====
   {

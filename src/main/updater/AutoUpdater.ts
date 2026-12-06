@@ -74,6 +74,40 @@ function wireAutoUpdaterEvents(): void {
 }
 
 /**
+ * Kick off an update check, broadcasting status the same way whether the
+ * check was requested from this machine's own renderer (`manual: true`) or
+ * remotely via a machine command picked up by `MachineHeartbeatScheduler`.
+ */
+export function runUpdateCheck(manual: boolean): { supported: boolean; status: UpdateStatus } {
+  if (!canAutoUpdate()) {
+    const status: UpdateStatus = {
+      state: 'not-available',
+      manual,
+      error: app.isPackaged
+        ? 'Automatic updates are only available on Windows.'
+        : 'Updates are disabled in development builds.',
+    };
+    broadcast(status);
+    return { supported: false, status };
+  }
+
+  manualCheckPending = manual;
+  try {
+    autoUpdater.checkForUpdates();
+  } catch (error) {
+    manualCheckPending = false;
+    const status: UpdateStatus = {
+      state: 'error',
+      manual,
+      error: reportError(error, 'Update check failed', 'AutoUpdater.checkForUpdates'),
+    };
+    broadcast(status);
+    return { supported: true, status };
+  }
+  return { supported: true, status: { state: 'checking', manual } as UpdateStatus };
+}
+
+/**
  * Register update IPC handlers. Safe to call before/without a feed being
  * available — GET_VERSION always works; CHECK/QUIT degrade gracefully when the
  * build cannot auto-update (dev or non-Windows).
@@ -84,34 +118,7 @@ function registerUpdaterIpc(): void {
 
   ipcMain.handle(UpdateIpc.GET_VERSION, () => app.getVersion());
 
-  ipcMain.handle(UpdateIpc.CHECK, () => {
-    if (!canAutoUpdate()) {
-      const status: UpdateStatus = {
-        state: 'not-available',
-        manual: true,
-        error: app.isPackaged
-          ? 'Automatic updates are only available on Windows.'
-          : 'Updates are disabled in development builds.',
-      };
-      broadcast(status);
-      return { supported: false, status };
-    }
-
-    manualCheckPending = true;
-    try {
-      autoUpdater.checkForUpdates();
-    } catch (error) {
-      manualCheckPending = false;
-      const status: UpdateStatus = {
-        state: 'error',
-        manual: true,
-        error: reportError(error, 'Update check failed', 'AutoUpdater.checkForUpdates'),
-      };
-      broadcast(status);
-      return { supported: true, status };
-    }
-    return { supported: true, status: { state: 'checking', manual: true } as UpdateStatus };
-  });
+  ipcMain.handle(UpdateIpc.CHECK, () => runUpdateCheck(true));
 
   ipcMain.handle(UpdateIpc.QUIT_AND_INSTALL, () => {
     if (!canAutoUpdate()) return { success: false };

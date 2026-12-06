@@ -7,3 +7,4 @@ export { BackupSettingsTab } from './BackupSettingsTab';
 export { UserActivityTab } from './UserActivityTab';
 export { ErrorLogsTab } from './ErrorLogsTab';
 export { UserPasswordsTab } from './UserPasswordsTab';
+export { MachinesSettingsTab } from './MachinesSettingsTab';

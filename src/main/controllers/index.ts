@@ -47,6 +47,9 @@ export * from './UserSessionController';
 // Error Log Controller (global error log, reviewable from Settings)
 export * from './ErrorLogController';
 
+// Machine Controller (Machines dashboard — presence + remote update trigger)
+export * from './MachineController';
+
 // RBAC Role Controller
 export * from './RoleController';
 

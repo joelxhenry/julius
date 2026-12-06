@@ -6,7 +6,7 @@ export class UserSessionController extends BaseController<UserSessionService> {
     super(service);
   }
 
-  async recordLogin(data: { employeeId: number; employeeName: string; username: string }) {
+  async recordLogin(data: { employeeId: number; employeeName: string; username: string; machineId?: string }) {
     try {
       if (!data.employeeId) {
         return { success: false, error: 'employeeId is required' };

@@ -32,6 +32,15 @@ export interface LocalBackupConfig {
   lastBackupAt?: string;
 }
 
+/**
+ * Stable identity for this install, used by the machines dashboard to tell
+ * installs apart on the shared database. Generated once on first use.
+ */
+export interface MachineIdentity {
+  machineId: string;
+  machineName: string;
+}
+
 export interface AppConfig {
   database: DatabaseConfig;
   version: string;
@@ -45,4 +54,6 @@ export interface AppConfig {
   setupCompleted?: boolean;
   /** Local backup settings. Backups only ever run on the host machine. */
   backup?: LocalBackupConfig;
+  /** This install's identity for the machines dashboard. */
+  machine?: MachineIdentity;
 }

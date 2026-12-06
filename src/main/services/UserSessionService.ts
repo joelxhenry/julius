@@ -4,6 +4,10 @@ import * as schema from '../database/schema';
 import { BaseService } from './BaseService';
 import { PaginatedResult } from './types';
 
+export interface UserSessionWithMachine extends schema.UserSession {
+  machineName: string | null;
+}
+
 export interface UserSessionQueryParams {
   employeeId?: number;
   since?: Date;
@@ -28,6 +32,7 @@ export class UserSessionService extends BaseService<
     employeeId: number;
     employeeName: string;
     username: string;
+    machineId?: string;
   }): Promise<schema.UserSession> {
     return this.create(data);
   }
@@ -44,7 +49,7 @@ export class UserSessionService extends BaseService<
     return results[0] || null;
   }
 
-  async findPaginated(params: UserSessionQueryParams = {}): Promise<PaginatedResult<schema.UserSession>> {
+  async findPaginated(params: UserSessionQueryParams = {}): Promise<PaginatedResult<UserSessionWithMachine>> {
     const { employeeId, since, activeOnly, page = 1, pageSize = 50 } = params;
     const offset = (page - 1) * pageSize;
 
@@ -61,13 +66,19 @@ export class UserSessionService extends BaseService<
       .where(whereCondition);
     const total = Number(countResult[0]?.count ?? 0);
 
-    const data = await this.db
-      .select()
+    const rows = await this.db
+      .select({
+        session: schema.userSessions,
+        machineName: schema.machines.machineName,
+      })
       .from(schema.userSessions)
+      .leftJoin(schema.machines, eq(schema.userSessions.machineId, schema.machines.machineId))
       .where(whereCondition)
       .orderBy(desc(schema.userSessions.loginAt))
       .limit(pageSize)
       .offset(offset);
+
+    const data: UserSessionWithMachine[] = rows.map((r) => ({ ...r.session, machineName: r.machineName ?? null }));
 
     return {
       data,

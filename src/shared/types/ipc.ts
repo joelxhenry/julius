@@ -169,6 +169,10 @@ export enum IpcChannel {
   MARK_ERROR_LOG_RESOLVED = 'db:mark-error-log-resolved',
   LOG_RENDERER_ERROR = 'db:log-renderer-error',
 
+  // Machines dashboard (presence + remote update trigger)
+  LIST_MACHINES = 'db:list-machines',
+  TRIGGER_MACHINE_UPDATE_CHECK = 'db:trigger-machine-update-check',
+
   // RBAC role operations
   GET_ROLES = 'db:get-roles',
   GET_ROLE = 'db:get-role',

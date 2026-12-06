@@ -3,7 +3,8 @@ import { app } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs';
 import os from 'node:os';
-import { AppConfig, LocalBackupConfig, MachineRole } from './types';
+import crypto from 'node:crypto';
+import { AppConfig, LocalBackupConfig, MachineIdentity, MachineRole } from './types';
 import { reportError } from '../services/errorSanitizer';
 
 export class ConfigManager {
@@ -236,6 +237,26 @@ export class ConfigManager {
     const config = this.load();
     config.backup = { ...(config.backup ?? {}), ...partial };
     this.save(config);
+  }
+
+  /**
+   * This install's identity for the machines dashboard. Generated once (a
+   * random `machineId` plus the hostname as a default `machineName`) and
+   * persisted, so it stays stable across restarts and app updates.
+   */
+  public getMachineIdentity(): MachineIdentity {
+    const config = this.load();
+    if (config.machine?.machineId) {
+      return config.machine;
+    }
+
+    const identity: MachineIdentity = {
+      machineId: crypto.randomUUID(),
+      machineName: os.hostname(),
+    };
+    config.machine = identity;
+    this.save(config);
+    return identity;
   }
 
   /**

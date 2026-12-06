@@ -71,6 +71,9 @@ export { UserSessionService, type UserSessionQueryParams } from './UserSessionSe
 export { ErrorLogService, type ErrorLogQueryParams } from './ErrorLogService';
 export { sanitizeError, recordError, reportError, type SanitizedError } from './errorSanitizer';
 
+// Machines (presence + remote command queue for the Machines dashboard)
+export { MachineService, type MachineWithCurrentUser } from './MachineService';
+
 // RBAC Roles
 export { RoleService } from './RoleService';
 

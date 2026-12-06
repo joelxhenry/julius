@@ -8,6 +8,7 @@ interface UserSessionRow {
   employeeId: number | null;
   employeeName: string | null;
   username: string | null;
+  machineName: string | null;
   loginAt: string;
   logoutAt: string | null;
   logoutReason: string | null;
@@ -79,6 +80,7 @@ export function UserActivityTab() {
           <Table.Thead>
             <Table.Tr>
               <Table.Th>User</Table.Th>
+              <Table.Th>Machine</Table.Th>
               <Table.Th>Login Time</Table.Th>
               <Table.Th>Logout Time</Table.Th>
               <Table.Th>Duration</Table.Th>
@@ -89,14 +91,14 @@ export function UserActivityTab() {
             {loading ? (
               Array.from({ length: 5 }).map((_, i) => (
                 <Table.Tr key={i}>
-                  {Array.from({ length: 5 }).map((_, j) => (
+                  {Array.from({ length: 6 }).map((_, j) => (
                     <Table.Td key={j}><Skeleton height={20} /></Table.Td>
                   ))}
                 </Table.Tr>
               ))
             ) : sessions.length === 0 ? (
               <Table.Tr>
-                <Table.Td colSpan={5}>
+                <Table.Td colSpan={6}>
                   <Text c="dimmed" ta="center" py="xl">No login activity recorded yet</Text>
                 </Table.Td>
               </Table.Tr>
@@ -106,6 +108,7 @@ export function UserActivityTab() {
                   <Table.Td>
                     <Text fw={500}>{session.employeeName || session.username || '-'}</Text>
                   </Table.Td>
+                  <Table.Td>{session.machineName || '-'}</Table.Td>
                   <Table.Td>{dayjs(session.loginAt).format('MMM D, YYYY h:mm A')}</Table.Td>
                   <Table.Td>
                     {session.logoutAt ? dayjs(session.logoutAt).format('MMM D, YYYY h:mm A') : '-'}
