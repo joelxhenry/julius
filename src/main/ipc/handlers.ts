@@ -761,6 +761,20 @@ function registerDataHandlers() {
     }
   });
 
+  // Create invoice with no payment attached - the plain "Issue" flow
+  // (header + lines + stock deduction, atomic transaction)
+  ipcMain.handle(IpcChannel.CREATE_INVOICE_ISSUED, async (_, params) => {
+    try {
+      const result = await invoiceService.createInvoiceIssued(params);
+      return { success: true, data: result };
+    } catch (error) {
+      return {
+        success: false,
+        error: reportError(error, 'Failed to issue invoice'),
+      };
+    }
+  });
+
   // ===== SPOTLIGHT SEARCH HANDLERS =====
   ipcMain.handle(IpcChannel.SPOTLIGHT_SEARCH, async (_, params: { query: string; limit?: number; types?: ('invoice' | 'client' | 'inventory' | 'quotation')[] }) => {
     try {

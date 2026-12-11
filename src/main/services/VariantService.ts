@@ -34,6 +34,13 @@ export class DuplicateBaseVariantError extends Error {
   }
 }
 
+export class VariantHasHistoryError extends Error {
+  constructor(variantSku: string) {
+    super(`Cannot delete variant '${variantSku}': it has stock on hand or inventory transaction history.`);
+    this.name = 'VariantHasHistoryError';
+  }
+}
+
 export class VariantService extends BaseService<
   typeof schema.variants,
   schema.Variant,
@@ -62,8 +69,19 @@ export class VariantService extends BaseService<
    */
   async delete(id: number): Promise<boolean> {
     const variant = await this.findById(id);
-    if (variant?.isBase) {
+    if (!variant) return super.delete(id);
+    if (variant.isBase) {
       throw new BaseVariantDeletionError(variant.variantSku);
+    }
+    if (variant.quantity !== 0) {
+      throw new VariantHasHistoryError(variant.variantSku);
+    }
+    const [{ value: ledgerCount }] = await this.db
+      .select({ value: count() })
+      .from(schema.inventoryTransactions)
+      .where(eq(schema.inventoryTransactions.variantSku, variant.variantSku));
+    if (ledgerCount > 0) {
+      throw new VariantHasHistoryError(variant.variantSku);
     }
     return super.delete(id);
   }

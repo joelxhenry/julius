@@ -412,7 +412,10 @@ export function ProductListDetailPage() {
                         variant="unstyled"
                         placeholder="Add a note…"
                         value={itemNotes[item.id] ?? ''}
-                        onChange={(e) => setItemNotes((prev) => ({ ...prev, [item.id]: e.currentTarget.value }))}
+                        onChange={(e) => {
+                          const value = e.currentTarget.value;
+                          setItemNotes((prev) => ({ ...prev, [item.id]: value }));
+                        }}
                         onBlur={() => saveItemNote(item)}
                         disabled={!canManage}
                       />

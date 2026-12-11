@@ -26,6 +26,7 @@ import { DateRangeFilter, DateRangeValue } from '../../components/common/DateRan
 import { CANONICAL_PAYMENT_METHOD_CODES } from '../../../shared/constants/payments';
 import { useListState, useRestoreGuard, wasPersisted } from '../../hooks/useListState';
 import { useEmployeeNames } from '../../hooks/useEmployeeNames';
+import { usePermissions } from '../../permissions';
 
 interface Payment {
   id: number;
@@ -80,6 +81,7 @@ const formatDate = (dateStr: string | null) => {
 export function PaymentsPage() {
   const { user } = useAuth();
   const { openTab } = useTabContext();
+  const { runWithPermission } = usePermissions();
   const [payments, setPayments] = useListState<Payment[]>('payments:payments', []);
   const processedByNames = useEmployeeNames(payments.map((p) => p.processedById));
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([]);
@@ -197,10 +199,15 @@ export function PaymentsPage() {
   }, [search, documentType, paymentMethod, startDate, endDate, skipInitialPageReset, setPage]);
 
   const handleVoidClick = useCallback((payment: Payment) => {
-    setSelectedPayment(payment);
-    setVoidReason('');
-    openVoidModal();
-  }, [openVoidModal]);
+    runWithPermission(
+      { permissionCode: 'VOID_PAYMENT', actionLabel: 'Void payment', context: { entity: 'payment', id: payment.id } },
+      () => {
+        setSelectedPayment(payment);
+        setVoidReason('');
+        openVoidModal();
+      }
+    );
+  }, [runWithPermission, openVoidModal]);
 
   const handleVoidConfirm = useCallback(async () => {
     if (!selectedPayment || !user) return;

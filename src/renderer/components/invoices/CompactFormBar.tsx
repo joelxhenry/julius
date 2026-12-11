@@ -18,6 +18,7 @@ import {
 import { useDisclosure } from "@mantine/hooks";
 import { DateInput } from "@mantine/dates";
 import { IconSearch, IconX, IconChevronDown, IconChevronRight, IconUserCheck, IconUserPlus } from "@tabler/icons-react";
+import { parseLocalDateString } from "../../../shared/utils/date";
 
 interface Client {
   id: number;
@@ -148,7 +149,10 @@ export function CompactFormBar({
           {/* Date */}
           <DateInput
             value={invDate}
-            onChange={(value) => value && setInvDate(value)}
+            onChange={(value) => {
+              if (!value) return;
+              setInvDate(typeof value === 'string' ? parseLocalDateString(value) : value);
+            }}
             size="xs"
             style={{ width: 130 }}
             valueFormat="DD/MM/YYYY"

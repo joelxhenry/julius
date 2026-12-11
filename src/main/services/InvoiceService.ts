@@ -70,6 +70,18 @@ export interface CreateInvoiceWithPaymentResult {
   warnings: string[];
 }
 
+export interface CreateIssuedInvoiceParams {
+  invoiceData: schema.InsertInvoice;
+  lineItems: InvoiceLineItemInput[];
+}
+
+export interface CreateIssuedInvoiceResult {
+  invoice: schema.Invoice;
+  lineItems: schema.DocumentLineItem[];
+  inventoryTransactions: schema.InventoryTransaction[];
+  warnings: string[];
+}
+
 export class InvoiceService extends BaseService<
   typeof schema.invoices,
   schema.Invoice,
@@ -719,6 +731,184 @@ export class InvoiceService extends BaseService<
         invoice,
         lineItems: createdLineItems,
         payments: createdPayments,
+        inventoryTransactions,
+        warnings,
+      };
+    });
+  }
+
+  /**
+   * Issue a brand-new invoice with no payment attached (the plain "Issue"
+   * flow) - header, line items, and stock deduction all in one transaction,
+   * so a failure partway through (e.g. a bad SKU) never leaves a header row
+   * with zero lines or stock that was deducted without a line to show for it.
+   */
+  async createInvoiceIssued(params: CreateIssuedInvoiceParams): Promise<CreateIssuedInvoiceResult> {
+    const { invoiceData, lineItems } = params;
+
+    if (lineItems.length === 0) {
+      throw new Error('At least one line item required');
+    }
+
+    return await this.db.transaction(async (tx) => {
+      const warnings: string[] = [];
+
+      // 1. Generate invoice number
+      let invNumber = invoiceData.invNumber;
+      if (!invNumber) {
+        const result = await tx.execute(sql`SELECT nextval('seq_invoice_number') as next_num`);
+        invNumber = (result.rows[0] as any).next_num.toString();
+      }
+
+      // 2. Create invoice
+      const [invoice] = await tx
+        .insert(schema.invoices)
+        .values({
+          ...invoiceData,
+          invNumber,
+          status: invoiceData.status ?? 'active',
+          totalPaid: invoiceData.totalPaid ?? '0',
+        })
+        .returning();
+
+      // 3. Create line items (bulk insert)
+      const lineItemsData = lineItems.map((item) => ({
+        documentType: 'INVOICE' as const,
+        documentNumber: invNumber!,
+        lineNumber: item.lineNumber,
+        sku: item.sku,
+        description: item.description,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        discount: item.discount,
+        isTaxable: item.isTaxable,
+        amount: item.amount,
+      }));
+
+      const createdLineItems = await tx.insert(schema.documentLineItems).values(lineItemsData).returning();
+
+      // Resolve the salesperson name once so each stock movement records who
+      // made the sale. Kept denormalized alongside the id on every transaction.
+      const createdByEmployeeId: number | null = invoice.salespersonId ?? null;
+      let createdByName: string | null = null;
+      if (createdByEmployeeId != null) {
+        const [emp] = await tx
+          .select({ firstName: schema.employees.firstName, lastName: schema.employees.lastName, username: schema.employees.username })
+          .from(schema.employees)
+          .where(eq(schema.employees.id, createdByEmployeeId))
+          .limit(1);
+        if (emp) {
+          const fullName = `${emp.firstName ?? ''} ${emp.lastName ?? ''}`.trim();
+          createdByName = fullName || emp.username || `Employee #${createdByEmployeeId}`;
+        }
+      }
+
+      // 4. Create inventory transactions and reduce stock. All transactions
+      // go through variants (including base variants).
+      const inventoryTransactions: schema.InventoryTransaction[] = [];
+      for (const item of lineItems) {
+        if (!item.sku || parseFloat(item.quantity) <= 0) continue;
+
+        const [variant] = await tx
+          .select({ id: schema.variants.id, parentSku: schema.variants.parentSku, variantSku: schema.variants.variantSku })
+          .from(schema.variants)
+          .where(eq(schema.variants.variantSku, item.sku))
+          .limit(1);
+
+        if (variant) {
+          const [invTrans] = await tx
+            .insert(schema.inventoryTransactions)
+            .values({
+              sku: variant.parentSku,
+              variantSku: variant.variantSku,
+              activity: 'SALE',
+              reference: invNumber!,
+              quantity: -parseFloat(item.quantity),
+              activityDate: invoiceData.invDate,
+              createdByEmployeeId,
+              createdByName,
+            })
+            .returning();
+
+          inventoryTransactions.push(invTrans);
+
+          await tx.execute(sql`
+            UPDATE variants
+            SET quantity = quantity - ${parseFloat(item.quantity)},
+                updated_at = NOW()
+            WHERE variant_sku = ${item.sku}
+          `);
+        } else {
+          const [inventoryItem] = await tx
+            .select({ sku: schema.inventory.sku })
+            .from(schema.inventory)
+            .where(eq(schema.inventory.sku, item.sku))
+            .limit(1);
+
+          if (!inventoryItem) {
+            warnings.push(`SKU ${item.sku} not found - inventory not reduced`);
+            continue;
+          }
+
+          const [baseVariant] = await tx
+            .select({ variantSku: schema.variants.variantSku })
+            .from(schema.variants)
+            .where(and(eq(schema.variants.parentSku, item.sku), eq(schema.variants.isBase, true)))
+            .limit(1);
+
+          if (baseVariant) {
+            const [invTrans] = await tx
+              .insert(schema.inventoryTransactions)
+              .values({
+                sku: item.sku,
+                variantSku: baseVariant.variantSku,
+                activity: 'SALE',
+                reference: invNumber!,
+                quantity: -parseFloat(item.quantity),
+                activityDate: invoiceData.invDate,
+                createdByEmployeeId,
+                createdByName,
+              })
+              .returning();
+
+            inventoryTransactions.push(invTrans);
+
+            await tx.execute(sql`
+              UPDATE variants
+              SET quantity = quantity - ${parseFloat(item.quantity)},
+                  updated_at = NOW()
+              WHERE variant_sku = ${baseVariant.variantSku}
+            `);
+          } else {
+            warnings.push(`No base variant found for ${item.sku} - using legacy inventory`);
+            const [invTrans] = await tx
+              .insert(schema.inventoryTransactions)
+              .values({
+                sku: item.sku,
+                activity: 'SALE',
+                reference: invNumber!,
+                quantity: -parseFloat(item.quantity),
+                activityDate: invoiceData.invDate,
+                createdByEmployeeId,
+                createdByName,
+              })
+              .returning();
+
+            inventoryTransactions.push(invTrans);
+
+            await tx.execute(sql`
+              UPDATE inventory
+              SET quantity = quantity - ${parseFloat(item.quantity)},
+                  updated_at = NOW()
+              WHERE sku = ${item.sku}
+            `);
+          }
+        }
+      }
+
+      return {
+        invoice,
+        lineItems: createdLineItems,
         inventoryTransactions,
         warnings,
       };

@@ -9,6 +9,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useContentNavigation } from '../../hooks/useContentNavigation';
 import { useEmployeeNames } from '../../hooks/useEmployeeNames';
 import { DataTable, Column } from '../common/DataTable';
+import { usePermissions } from '../../permissions';
 
 interface Payment {
   id: number;
@@ -54,6 +55,7 @@ const formatDate = (dateStr: string | null) => {
 export function PaymentHistoryCard({ invoiceNumber, invoiceTotal, totalPaid, onPaymentVoided }: PaymentHistoryCardProps) {
   const { user } = useAuth();
   const { bind } = useContentNavigation();
+  const { runWithPermission } = usePermissions();
   const [payments, setPayments] = useState<Payment[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [voidModalOpen, { open: openVoidModal, close: closeVoidModal }] = useDisclosure(false);
@@ -86,10 +88,15 @@ export function PaymentHistoryCard({ invoiceNumber, invoiceTotal, totalPaid, onP
   }, [invoiceNumber, loadPayments]);
 
   const handleVoidClick = useCallback((payment: Payment) => {
-    setSelectedPayment(payment);
-    setVoidReason('');
-    openVoidModal();
-  }, [openVoidModal]);
+    runWithPermission(
+      { permissionCode: 'VOID_PAYMENT', actionLabel: 'Void payment', context: { entity: 'payment', id: payment.id } },
+      () => {
+        setSelectedPayment(payment);
+        setVoidReason('');
+        openVoidModal();
+      }
+    );
+  }, [runWithPermission, openVoidModal]);
 
   const handleVoidConfirm = useCallback(async () => {
     if (!selectedPayment || !user) return;

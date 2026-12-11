@@ -50,6 +50,7 @@ export interface InventorySearchResult {
   description2: string | null;
   price: string;
   cost: string;
+  wholesalePrice?: string | null;
   quantity: number;
   isTaxable: boolean;
   isVariant: boolean;

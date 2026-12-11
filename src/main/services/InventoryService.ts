@@ -42,6 +42,7 @@ export interface UnifiedSearchResult {
   description2: string | null;
   price: string;
   cost: string;
+  wholesalePrice: string | null;
   quantity: number;
   isTaxable: boolean;
   isVariant: boolean;
@@ -672,6 +673,7 @@ export class InventoryService extends BaseService<
         description2: parent?.description1 || null,
         price: variant.price || parent?.price || '0',
         cost: variant.cost || parent?.cost || '0',
+        wholesalePrice: variant.wholesalePrice || parent?.wholesalePrice || null,
         quantity: variant.quantity,
         isTaxable: parent?.isTaxable ?? true,
         isVariant: true,

@@ -7,8 +7,45 @@ import { escapeLikeWildcards } from './searchUtils';
 import crypto from 'crypto';
 
 const DEFAULT_PASSWORD = '0000';
-const DEFAULT_ADMIN_USERNAME = 'admin';
-const DEFAULT_ADMIN_PASSWORD = '0609';
+const MIN_PASSWORD_LENGTH = 4;
+const SCRYPT_PREFIX = 'scrypt';
+const SCRYPT_KEYLEN = 64;
+
+// Failed-login lockout: in-memory per-username counter. Resets on success or
+// after the window expires. Good enough for a single-process desktop app -
+// it doesn't need to survive a restart to stop a password-guessing attempt.
+const MAX_FAILED_ATTEMPTS = 5;
+const LOCKOUT_MS = 30_000;
+const failedAttempts = new Map<string, { count: number; lockedUntil: number }>();
+
+function legacyHashPassword(password: string): string {
+  return crypto.createHash('sha256').update(password).digest('hex');
+}
+
+// Salted, slow hash for new/rotated passwords. Format: scrypt$<salt-hex>$<hash-hex>.
+function hashPassword(password: string): string {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const hash = crypto.scryptSync(password, salt, SCRYPT_KEYLEN).toString('hex');
+  return `${SCRYPT_PREFIX}$${salt}$${hash}`;
+}
+
+// Accepts the new scrypt format (timing-safe) and, for accounts not yet
+// migrated, the legacy unsalted sha256 hash - no plaintext-equality branch.
+function verifyPassword(password: string, stored: string): boolean {
+  if (stored.startsWith(`${SCRYPT_PREFIX}$`)) {
+    const [, salt, hashHex] = stored.split('$');
+    if (!salt || !hashHex) return false;
+    const candidate = crypto.scryptSync(password, salt, SCRYPT_KEYLEN);
+    const expected = Buffer.from(hashHex, 'hex');
+    if (candidate.length !== expected.length) return false;
+    return crypto.timingSafeEqual(candidate, expected);
+  }
+  return legacyHashPassword(password) === stored;
+}
+
+function isLegacyHash(stored: string): boolean {
+  return !stored.startsWith(`${SCRYPT_PREFIX}$`);
+}
 
 export interface EmployeeQueryParams {
   page?: number;
@@ -17,19 +54,6 @@ export interface EmployeeQueryParams {
   salespersonOnly?: boolean;
   activeOnly?: boolean;
   roleId?: number | null;
-}
-
-// Hash function for password
-function hashPassword(password: string): string {
-  return crypto.createHash('sha256').update(password).digest('hex');
-}
-
-function verifyPassword(password: string, hash: string): boolean {
-  // Check if stored as plain text (legacy/default) or hashed
-  if (hash === password) {
-    return true; // Plain text match (for default credentials)
-  }
-  return hashPassword(password) === hash;
 }
 
 // Safe employee type without sensitive fields
@@ -319,76 +343,75 @@ export class EmployeeService extends BaseService<
   }
 
   async authenticate(username: string, password: string): Promise<AuthResult> {
-    // Find employee by username first
+    const lockKey = username.toLowerCase();
+    const lockState = failedAttempts.get(lockKey);
+    const now = Date.now();
+    if (lockState && lockState.lockedUntil > now) {
+      const secondsLeft = Math.ceil((lockState.lockedUntil - now) / 1000);
+      return {
+        success: false,
+        error: `Too many failed attempts. Try again in ${secondsLeft}s.`,
+      };
+    }
+
+    const recordFailure = () => {
+      const prev = failedAttempts.get(lockKey);
+      const count = (prev?.count ?? 0) + 1;
+      const lockedUntil = count >= MAX_FAILED_ATTEMPTS ? now + LOCKOUT_MS : 0;
+      failedAttempts.set(lockKey, { count, lockedUntil });
+    };
+
+    // Find employee by username
     const employee = await this.findByUsername(username);
 
-    // If employee exists, try to authenticate them
-    if (employee) {
-      // Check if employee is active
-      if (employee.status !== 'active') {
-        return {
-          success: false,
-          error: 'This account has been deactivated',
-        };
-      }
-
-      // Verify password
-      if (!employee.passwordHash || !verifyPassword(password, employee.passwordHash)) {
-        return {
-          success: false,
-          error: 'Invalid username or password',
-        };
-      }
-
-      // Remove passwordHash from response
-      const { passwordHash, ...employeeWithoutPassword } = employee;
-
+    if (!employee) {
+      recordFailure();
       return {
-        success: true,
-        employee: await this.withEffectivePermissions(employeeWithoutPassword),
-        requiresPasswordChange: employee.passwordHash === DEFAULT_PASSWORD,
+        success: false,
+        error: 'Invalid username or password',
       };
     }
 
-    // No employee found - check for default admin credentials as fallback
-    if (username === DEFAULT_ADMIN_USERNAME && password === DEFAULT_ADMIN_PASSWORD) {
-      // Return a virtual admin employee
+    // Check if employee is active
+    if (employee.status !== 'active') {
       return {
-        success: true,
-        employee: {
-          id: 0,
-          code: 'ADMIN',
-          firstName: 'System',
-          lastName: 'Administrator',
-          title: 'Administrator',
-          department: null,
-          address: null,
-          phone: null,
-          emergencyContact: null,
-          startDate: null,
-          endDate: null,
-          status: 'active',
-          isSalesperson: false,
-          commission: null,
-          username: 'admin',
-          roleId: null,
-          // Fallback bootstrap admin always has full access.
-          permissions: { ADMIN: true },
-          accessCodes: {},
-          createdAt: new Date(),
-        },
-        requiresPasswordChange: true,
+        success: false,
+        error: 'This account has been deactivated',
       };
     }
 
-    // No employee found and not default admin credentials
+    // Verify password - no plaintext-equality branch: either the new salted
+    // scrypt format or (for not-yet-migrated accounts) the legacy sha256 hash.
+    if (!employee.passwordHash || !verifyPassword(password, employee.passwordHash)) {
+      recordFailure();
+      return {
+        success: false,
+        error: 'Invalid username or password',
+      };
+    }
+
+    failedAttempts.delete(lockKey);
+
+    // Transparently upgrade a legacy hash to the salted scheme now that we
+    // have the plaintext password in hand.
+    if (isLegacyHash(employee.passwordHash)) {
+      await this.update(employee.id, { passwordHash: hashPassword(password) });
+    }
+
+    // Remove passwordHash from response
+    const { passwordHash, ...employeeWithoutPassword } = employee;
+
     return {
-      success: false,
-      error: 'Invalid username or password',
+      success: true,
+      employee: await this.withEffectivePermissions(employeeWithoutPassword),
+      requiresPasswordChange: employee.passwordHash === DEFAULT_PASSWORD,
     };
   }
 
   async updatePasswordSecure(id: number, newPassword: string): Promise<schema.Employee | null> {
+    if (!newPassword || newPassword.length < MIN_PASSWORD_LENGTH) {
+      throw new Error(`Password must be at least ${MIN_PASSWORD_LENGTH} characters`);
+    }
     const hashedPassword = hashPassword(newPassword);
     return this.update(id, { passwordHash: hashedPassword });
   }

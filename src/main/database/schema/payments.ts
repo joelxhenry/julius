@@ -1,4 +1,4 @@
-import { pgTable, varchar, integer, serial, numeric, boolean, timestamp, date, index, check } from 'drizzle-orm/pg-core';
+import { pgTable, varchar, integer, serial, numeric, boolean, timestamp, date, index, check, type AnyPgColumn } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import { invoices } from './invoices';
 import { creditNotes } from './creditNotes';
@@ -37,6 +37,11 @@ export const payments = pgTable('payments', {
 
   // Employee who processed the payment (nullable for existing data)
   processedById: integer('processed_by_id').references(() => employees.id),
+
+  // Set on a VOID reversal row: points back at the payment it reverses, so
+  // void-detection can match by identity instead of amount (two legitimate
+  // payments of the same amount would otherwise look like a duplicate void).
+  voidedPaymentId: integer('voided_payment_id').references((): AnyPgColumn => payments.id),
 
   createdAt: timestamp('created_at').notNull().defaultNow(),
 }, (table) => [

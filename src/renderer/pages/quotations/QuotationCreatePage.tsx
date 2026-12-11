@@ -794,6 +794,7 @@ export function QuotationCreatePage() {
         onClose={closeTargetTotalModal}
         onApply={handleApplyBulkDiscount}
         currentSubTotal={totals.subTotal}
+        listPriceSubTotal={lineItems.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0)}
         taxRate={taxRate}
         isTaxable={isTaxable}
         formatCurrency={formatCurrency}

@@ -147,6 +147,7 @@ export enum IpcChannel {
   CREATE_INVOICE_TRANSACTIONS = 'db:create-invoice-transactions',
   REISSUE_INVOICE_TRANSACTIONS = 'db:reissue-invoice-transactions',
   CREATE_INVOICE_WITH_PAYMENT = 'db:create-invoice-with-payment',
+  CREATE_INVOICE_ISSUED = 'db:create-invoice-issued',
 
   // Spotlight search
   SPOTLIGHT_SEARCH = 'db:spotlight-search',

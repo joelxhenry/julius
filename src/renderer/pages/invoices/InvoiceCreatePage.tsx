@@ -325,6 +325,7 @@ export function InvoiceCreatePage() {
     onStartEditing: startEditing,
     onStopEditing: stopEditing,
     editingCell,
+    isEditingInvoice: isEditing,
   });
 
   // Load existing invoice if editing
@@ -413,7 +414,11 @@ export function InvoiceCreatePage() {
   // Add line item from inventory
   const addLineItemFromInventory = useCallback(
     (item: ProductSearchItem, sku?: string, description?: string, isVariant = false) => {
-      const unitPrice = formState.pricing === 'W' ? parseFloat(item.cost || '0') * 1.15 : parseFloat(item.price || '0');
+      const storedWholesale = parseFloat(item.wholesalePrice || '0');
+      const unitPrice =
+        formState.pricing === 'W'
+          ? storedWholesale > 0 ? storedWholesale : parseFloat(item.cost || '0') * 1.15
+          : parseFloat(item.price || '0');
 
       const newItem = addLineItem({
         sku: sku || item.sku,
@@ -439,7 +444,7 @@ export function InvoiceCreatePage() {
         const variantPrice = variant.price ? parseFloat(variant.price) : null;
         const useVariantPrice = variantPrice !== null && variantPrice > 0;
         const itemForPricing = useVariantPrice
-          ? { ...pendingItem, price: variant.price, cost: variant.cost || pendingItem.cost }
+          ? { ...pendingItem, price: variant.price, cost: variant.cost || pendingItem.cost, wholesalePrice: variant.wholesalePrice ?? pendingItem.wholesalePrice }
           : pendingItem;
         addLineItemFromInventory(
           itemForPricing,
@@ -452,6 +457,37 @@ export function InvoiceCreatePage() {
       }
     },
     [pendingItem, addLineItemFromInventory, clearVariants]
+  );
+
+  // Switching Retail/Wholesale must reprice lines already on the invoice, not
+  // just new ones added afterward - refetch each line's current price/cost/
+  // wholesalePrice and recompute.
+  const handlePricingChange = useCallback(
+    async (newPricing: string) => {
+      formActions.setPricing(newPricing);
+      if (lineItems.length === 0) return;
+
+      const repriced = await Promise.all(
+        lineItems.map(async (item) => {
+          if (!item.sku) return item;
+          const result = item.isVariant
+            ? await window.electron.invoke(IpcChannel.GET_VARIANT_BY_SKU, { variantSku: item.sku })
+            : await window.electron.invoke(IpcChannel.GET_INVENTORY_BY_SKU, { sku: item.sku });
+          if (!result?.success || !result.data) return item;
+
+          const { cost, price, wholesalePrice } = result.data;
+          const storedWholesale = parseFloat(wholesalePrice || '0');
+          const unitPrice =
+            newPricing === 'W'
+              ? storedWholesale > 0 ? storedWholesale : parseFloat(cost || '0') * 1.15
+              : parseFloat(price || '0');
+          const amount = item.quantity * unitPrice * (1 - item.discount / 100);
+          return { ...item, unitPrice, amount };
+        })
+      );
+      setLineItems(repriced);
+    },
+    [lineItems, formActions, setLineItems]
   );
 
   // Handle product selection from the multi-field search results
@@ -613,6 +649,11 @@ export function InvoiceCreatePage() {
             isTaxable: formState.isTaxable,
             pricing: formState.pricing,
             creditTerms: formState.creditTerms || null,
+            // isTaxable may have changed since the invoice was issued -
+            // recompute the stored totals so they stay consistent with it.
+            subTotal: totals.subTotal.toFixed(2),
+            tax: totals.tax.toFixed(2),
+            total: totals.total.toFixed(2),
             ...(override && {
               adminOverrideById: override.adminId,
               adminOverrideNotes: override.notes,
@@ -629,7 +670,10 @@ export function InvoiceCreatePage() {
           invoiceId = parseInt(id, 10);
           invNumber = result.data.invNumber;
         } else {
-          // Create new invoice
+          // Create new invoice - header, lines, and stock deduction all in
+          // one transaction, so a failure partway through never leaves a
+          // header row with zero lines or stock deducted with nothing to
+          // show for it.
           const invoiceData = {
             invDate: formatLocalDateString(formState.invDate),
             salespersonId: formState.salespersonId,
@@ -657,21 +701,9 @@ export function InvoiceCreatePage() {
             }),
           };
 
-          const result = await window.electron.invoke(IpcChannel.CREATE_INVOICE, invoiceData);
-          if (!result.success) throw new Error(result.error || 'Failed to create invoice');
-
-          invoiceId = result.data.id;
-          invNumber = result.data.invNumber;
-        }
-
-        // Line items and stock are only touched when creating a new invoice.
-        // Editing an existing invoice never changes inventory items.
-        if (!isEditing) {
-          for (let i = 0; i < lineItems.length; i++) {
-            const item = lineItems[i];
-            await window.electron.invoke(IpcChannel.CREATE_DOCUMENT_LINE_ITEM, {
-              documentType: 'INVOICE',
-              documentNumber: invNumber,
+          const result = await window.electron.invoke(IpcChannel.CREATE_INVOICE_ISSUED, {
+            invoiceData,
+            lineItems: lineItems.map((item, i) => ({
               lineNumber: i + 1,
               sku: item.sku || null,
               description: item.description,
@@ -680,18 +712,15 @@ export function InvoiceCreatePage() {
               discount: item.discount.toFixed(2),
               isTaxable: item.isTaxable,
               amount: item.amount.toFixed(2),
-            });
-          }
-
-          const transactionResult = await window.electron.invoke(IpcChannel.CREATE_INVOICE_TRANSACTIONS, {
-            invNumber,
-            lineItems: lineItems.map(item => ({ sku: item.sku, quantity: item.quantity })),
-            invDate: formatLocalDateString(formState.invDate),
+            })),
           });
+          if (!result.success) throw new Error(result.error || 'Failed to create invoice');
 
-          if (!transactionResult.success) {
-            console.error('Warning: Failed to update inventory transactions:', transactionResult.error);
-            notifications.show({ title: 'Warning', message: 'Invoice saved but inventory may not have been updated', color: 'yellow' });
+          invoiceId = result.data.invoice.id;
+          invNumber = result.data.invoice.invNumber;
+
+          if (result.data.warnings?.length) {
+            notifications.show({ title: 'Warning', message: result.data.warnings.join('; '), color: 'yellow' });
           }
         }
 
@@ -795,7 +824,7 @@ export function InvoiceCreatePage() {
           onClientSearchChange={handleClientInput}
           onClientSelect={handleClientSelectInternal}
           pricing={formState.pricing}
-          setPricing={formActions.setPricing}
+          setPricing={handlePricingChange}
           creditTerms={formState.creditTerms}
           setCreditTerms={formActions.setCreditTerms}
           isTaxable={formState.isTaxable}
@@ -918,6 +947,7 @@ export function InvoiceCreatePage() {
         onClose={shortcutsHook.closeTargetTotalModal}
         onApply={handleApplyBulkDiscount}
         currentSubTotal={totals.subTotal}
+        listPriceSubTotal={lineItems.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0)}
         taxRate={taxRate}
         isTaxable={formState.isTaxable}
         formatCurrency={formatCurrency}

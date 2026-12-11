@@ -3,6 +3,7 @@ import { Modal, Stack, Text, Button, Alert, Group, Loader } from '@mantine/core'
 import { IconAlertCircle, IconLock } from '@tabler/icons-react';
 import { EmployeeCredentialFields } from './EmployeeCredentialFields';
 import { useAuth, SafeEmployee } from '../../contexts/AuthContext';
+import { canAuthorise } from '../../permissions/canAuthorise';
 
 interface PinVerificationModalProps {
   opened: boolean;
@@ -11,6 +12,11 @@ interface PinVerificationModalProps {
   requiredPermission?: string;
   title?: string;
   description?: string;
+  // True (default) for an actual sign-in/re-auth gate: verifying here becomes
+  // the active session. Set to false for an identity-only check (e.g. "who's
+  // the salesperson on this sale?") so typing another employee's credentials
+  // just confirms who they are without taking over the signed-in session.
+  establishesSession?: boolean;
 }
 
 export function PinVerificationModal({
@@ -20,8 +26,9 @@ export function PinVerificationModal({
   requiredPermission,
   title = 'Sign In Required',
   description = 'Search for your name and enter your password to continue',
+  establishesSession = true,
 }: PinVerificationModalProps) {
-  const { verifyCredentials, hasPermission, isSessionValid, user, refreshActivity } = useAuth();
+  const { verifyCredentials, signIn, hasPermission, isSessionValid, user, refreshActivity } = useAuth();
   const [selectedUsername, setSelectedUsername] = useState<string | null>(null);
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -71,14 +78,17 @@ export function PinVerificationModal({
       // Check permission if required
       if (requiredPermission) {
         const permissions = employee.permissions as Record<string, boolean> | null;
-        const hasAccess = permissions?.['ADMIN'] === true || permissions?.[requiredPermission] === true || !permissions || Object.keys(permissions).length === 0;
 
-        if (!hasAccess) {
+        if (!canAuthorise(permissions, requiredPermission)) {
           setError('You do not have permission for this action');
           setPassword('');
           setIsLoading(false);
           return;
         }
+      }
+
+      if (establishesSession) {
+        await signIn(employee);
       }
 
       // Don't call onClose() here - every caller already closes the modal inside
@@ -92,7 +102,7 @@ export function PinVerificationModal({
     } finally {
       setIsLoading(false);
     }
-  }, [selectedUsername, password, verifyCredentials, requiredPermission, onVerified]);
+  }, [selectedUsername, password, verifyCredentials, signIn, establishesSession, requiredPermission, onVerified]);
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {

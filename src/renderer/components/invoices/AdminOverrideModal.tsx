@@ -4,6 +4,7 @@ import { IconAlertTriangle, IconShieldCheck, IconX } from '@tabler/icons-react';
 import { EmployeeCredentialFields } from '../auth/EmployeeCredentialFields';
 import { useAuth } from '../../contexts/AuthContext';
 import { IpcChannel } from '../../../shared/types/ipc';
+import { canAuthorise } from '../../permissions/canAuthorise';
 
 export interface CreditIssue {
   type: 'overdue_invoices' | 'exceeded_credit_limit' | 'bad_credit_flag' | 'credit_disabled';
@@ -80,17 +81,8 @@ export function AdminOverrideModal({
         return;
       }
 
-      // Check for admin-level permissions (case-insensitive check)
       const permissions = result.data.permissions as Record<string, boolean> | null;
-      const hasAdminPermission =
-        permissions?.ADMIN === true ||
-        permissions?.admin === true ||
-        permissions?.OVERRIDE_CREDIT === true ||
-        permissions?.override_credit === true ||
-        // Allow if permissions object is empty (legacy admin accounts)
-        (!permissions || Object.keys(permissions).length === 0);
-
-      if (!hasAdminPermission) {
+      if (!canAuthorise(permissions, 'OVERRIDE_CREDIT')) {
         setError('This action requires admin privileges (ADMIN or OVERRIDE_CREDIT permission)');
         setPassword('');
         return;

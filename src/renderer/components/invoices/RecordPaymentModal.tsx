@@ -80,7 +80,10 @@ export function RecordPaymentModal({
     : 0;
 
   const totalCreditApplied = appliedCredits.reduce((sum, c) => sum + c.amount, 0);
-  const effectiveBalance = Math.max(0, balanceDue - totalCreditApplied);
+  // balanceDue already reflects every applied credit note: the parent refreshes
+  // `invoice` (via onCreditApplied) after each one posts, so totalPaid is current.
+  // Subtracting totalCreditApplied again here would double-count it.
+  const effectiveBalance = balanceDue;
   const cashPayment = typeof amount === 'number' ? amount : parseFloat(amount as string) || 0;
 
   // Cash tendering (display-only): when the selected method is cash, the cashier

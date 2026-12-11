@@ -404,6 +404,7 @@ export function InvoicesPage() {
         title="Salesperson Verification"
         description="Search for the salesperson's name and enter their password to create an invoice."
         requiredPermission="CREATE_INVOICE"
+        establishesSession={false}
       />
     </>
   );

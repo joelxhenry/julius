@@ -5,6 +5,7 @@ import { EmployeeCredentialFields } from './EmployeeCredentialFields';
 import { useAuth } from '../../contexts/AuthContext';
 import { IpcChannel } from '../../../shared/types/ipc';
 import { getPermissionByCode } from '../../../shared/constants/permissions';
+import { canAuthorise } from '../../permissions/canAuthorise';
 
 export interface ConfirmedActor {
   employeeId: number;
@@ -99,12 +100,8 @@ export function AccessCodeConfirmModal({
       }
 
       const permissions = result.data.permissions as Record<string, boolean> | null;
-      const isAdmin = permissions?.ADMIN === true;
-      const hasRequired = !!permissions && permissions[permissionCode] === true;
-      // Legacy accounts with no permissions map are treated as full-access admins.
-      const isLegacyAdmin = !permissions || Object.keys(permissions).length === 0;
 
-      if (!isAdmin && !hasRequired && !isLegacyAdmin) {
+      if (!canAuthorise(permissions, permissionCode)) {
         setError(`This user is not permitted to "${permissionLabel}"`);
         setPassword('');
         setIsLoading(false);

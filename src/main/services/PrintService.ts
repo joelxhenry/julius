@@ -1029,7 +1029,7 @@ export class PrintService {
     const raw: RawEntry[] = [];
 
     for (const inv of allInvoices) {
-      if (inv.isArchived) continue;
+      if (inv.isArchived || inv.status === 'cancelled') continue;
       raw.push({
         date: inv.invDate,
         type: 'Invoice',

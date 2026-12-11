@@ -7,6 +7,13 @@ interface TargetTotalModalProps {
   onClose: () => void;
   onApply: (discountPercent: number) => void;
   currentSubTotal: number;
+  // Undiscounted sum of qty x unitPrice across all lines. A discount already
+  // applied (bulk discount or an earlier Target Total) reduces each line's
+  // discount%, not its unitPrice, so this stays the true list-price basis
+  // even after a discount is already on the invoice - required so applying
+  // Target Total a second time hits the typed amount exactly instead of
+  // discounting an already-discounted subtotal.
+  listPriceSubTotal: number;
   taxRate: number;
   isTaxable: boolean;
   formatCurrency: (value: number) => string;
@@ -17,6 +24,7 @@ export function TargetTotalModal({
   onClose,
   onApply,
   currentSubTotal,
+  listPriceSubTotal,
   taxRate,
   isTaxable,
   formatCurrency,
@@ -37,12 +45,15 @@ export function TargetTotalModal({
 
   // Calculate required discount percentage
   const calculatedDiscount = useMemo(() => {
-    if (targetTotal <= 0 || currentSubTotal <= 0) return null;
+    if (targetTotal <= 0 || listPriceSubTotal <= 0) return null;
 
-    // Formula: targetTotal = subTotal * (1 - discount/100) * (1 + taxRate)
-    // Solving for discount: discount = (1 - (targetTotal / (subTotal * (1 + taxRate)))) * 100
+    // Formula: targetTotal = listPriceSubTotal * (1 - discount/100) * (1 + taxRate)
+    // Solving for discount: discount = (1 - (targetTotal / (listPriceSubTotal * (1 + taxRate)))) * 100
     const multiplier = isTaxable ? 1 + taxRate : 1;
-    const requiredDiscount = (1 - targetTotal / (currentSubTotal * multiplier)) * 100;
+    const rawDiscount = (1 - targetTotal / (listPriceSubTotal * multiplier)) * 100;
+    // Round to 2dp so the applied discount matches what's displayed, and a
+    // second Target Total application doesn't drift on float precision.
+    const requiredDiscount = Math.round(rawDiscount * 100) / 100;
 
     // Validate discount is reasonable
     if (requiredDiscount < 0) {
@@ -53,13 +64,13 @@ export function TargetTotalModal({
     }
 
     return { percent: requiredDiscount, error: null };
-  }, [targetTotal, currentSubTotal, taxRate, isTaxable]);
+  }, [targetTotal, listPriceSubTotal, taxRate, isTaxable]);
 
   // Calculate projected totals after discount
   const projectedTotals = useMemo(() => {
     if (!calculatedDiscount?.percent) return null;
 
-    const discountedSubTotal = currentSubTotal * (1 - calculatedDiscount.percent / 100);
+    const discountedSubTotal = listPriceSubTotal * (1 - calculatedDiscount.percent / 100);
     const tax = isTaxable ? discountedSubTotal * taxRate : 0;
     const total = discountedSubTotal + tax;
 
@@ -68,7 +79,7 @@ export function TargetTotalModal({
       tax,
       total,
     };
-  }, [calculatedDiscount, currentSubTotal, taxRate, isTaxable]);
+  }, [calculatedDiscount, listPriceSubTotal, taxRate, isTaxable]);
 
   const handleApply = () => {
     if (calculatedDiscount?.percent !== null && calculatedDiscount?.percent !== undefined) {

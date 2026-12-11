@@ -15,6 +15,10 @@ interface UseInvoiceKeyboardShortcutsOptions {
   onStartEditing?: (rowId: string, field: 'quantity' | 'unitPrice' | 'discount') => void;
   onStopEditing?: () => void;
   editingCell?: { rowId: string | null; field: 'quantity' | 'unitPrice' | 'discount' | null };
+  // True when editing an existing invoice (vs. creating a new one). Line
+  // items are locked in that mode, so the shortcuts that mutate them
+  // (bulk discount, target total, save & pay, delete line) are inert.
+  isEditingInvoice?: boolean;
 }
 
 export function useInvoiceKeyboardShortcuts({
@@ -27,6 +31,7 @@ export function useInvoiceKeyboardShortcuts({
   onStartEditing,
   onStopEditing,
   editingCell,
+  isEditingInvoice = false,
 }: UseInvoiceKeyboardShortcutsOptions) {
   const { registerShortcuts, unregisterShortcuts } = useKeyboardShortcutContext();
   const isEditing = editingCell?.rowId !== null && editingCell?.field !== null;
@@ -77,7 +82,7 @@ export function useInvoiceKeyboardShortcuts({
       {
         key: 'Delete',
         callback: () => {
-          if (!selectedLineItemId) return;
+          if (isEditingInvoice || !selectedLineItemId) return;
 
           const item = lineItems.find((item) => item.id === selectedLineItemId);
           if (!item) return;
@@ -92,6 +97,7 @@ export function useInvoiceKeyboardShortcuts({
         ctrl: true,
         alt: true,
         callback: () => {
+          if (isEditingInvoice) return;
           if (lineItems.length === 0) {
             notifications.show({
               title: 'No Line Items',
@@ -108,6 +114,7 @@ export function useInvoiceKeyboardShortcuts({
         key: 't',
         ctrl: true,
         callback: () => {
+          if (isEditingInvoice) return;
           if (lineItems.length === 0) {
             notifications.show({
               title: 'No Line Items',
@@ -133,6 +140,7 @@ export function useInvoiceKeyboardShortcuts({
         ctrl: true,
         shift: true,
         callback: () => {
+          if (isEditingInvoice) return;
           onSaveAndPay();
         },
         description: 'Save and process payment',
@@ -216,6 +224,7 @@ export function useInvoiceKeyboardShortcuts({
     isEditing,
     onStartEditing,
     onStopEditing,
+    isEditingInvoice,
   ]);
 
   // Handle delete confirmation

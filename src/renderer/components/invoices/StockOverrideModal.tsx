@@ -18,6 +18,7 @@ import { IconAlertTriangle, IconShieldCheck, IconCheck, IconPackage } from '@tab
 import { EmployeeCredentialFields } from '../auth/EmployeeCredentialFields';
 import { useAuth } from '../../contexts/AuthContext';
 import { IpcChannel } from '../../../shared/types/ipc';
+import { canAuthorise } from '../../permissions/canAuthorise';
 import type { AdminOverrideResult } from './AdminOverrideModal';
 
 export interface StockShortItem {
@@ -96,15 +97,7 @@ export function StockOverrideModal({ opened, onClose, shortItems, onApproved }: 
       }
 
       const permissions = result.data.permissions as Record<string, boolean> | null;
-      const hasPermission =
-        permissions?.ADMIN === true ||
-        permissions?.admin === true ||
-        permissions?.ADJUST_STOCK === true ||
-        permissions?.adjust_stock === true ||
-        // Legacy admin accounts have no explicit permission map
-        (!permissions || Object.keys(permissions).length === 0);
-
-      if (!hasPermission) {
+      if (!canAuthorise(permissions, 'ADJUST_STOCK')) {
         setError('This action requires admin privileges (ADMIN or ADJUST_STOCK permission)');
         setPassword('');
         return;

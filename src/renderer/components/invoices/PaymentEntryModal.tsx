@@ -406,6 +406,7 @@ export function PaymentEntryModal({
                     data={paymentMethodOptions}
                     disabled={isLoadingMethods}
                     rightSection={isLoadingMethods ? <Loader size={14} /> : undefined}
+                    allowDeselect={false}
                     required
                   />
                 </Group>

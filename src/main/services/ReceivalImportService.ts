@@ -1,4 +1,5 @@
 import { dialog } from 'electron';
+import { readFileSync } from 'fs';
 import * as XLSX from 'xlsx';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { inArray } from 'drizzle-orm';
@@ -55,7 +56,8 @@ export class ReceivalImportService {
 
   async parseFile(filePath: string): Promise<ImportParseResult> {
     const fileName = filePath.split(/[\\/]/).pop() || filePath;
-    const workbook = XLSX.readFile(filePath, { cellDates: false });
+    const buffer = readFileSync(filePath);
+    const workbook = XLSX.read(buffer, { type: 'buffer', cellDates: false });
     const sheetName = workbook.SheetNames[0];
     if (!sheetName) {
       return { fileName, totalRows: 0, matchedCount: 0, unknownCount: 0, errorCount: 0, rows: [] };

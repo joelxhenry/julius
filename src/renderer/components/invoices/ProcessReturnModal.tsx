@@ -129,7 +129,7 @@ export function ProcessReturnModal({
     if (opened) {
       const defaultSelection = new Map<number, number>();
       lineItems.forEach((item) => {
-        defaultSelection.set(item.id, item.quantity);
+        defaultSelection.set(item.id, Math.round(item.quantity));
       });
       setSelectedItems(defaultSelection);
       setReturnDate(new Date());
@@ -164,14 +164,16 @@ export function ProcessReturnModal({
 
   const totals = useMemo(() => {
     let subTotal = 0;
+    let taxableSubTotal = 0;
     lineItems.forEach((item) => {
       const qty = selectedItems.get(item.id);
       if (qty !== undefined) {
-        subTotal += computeLineAmount(qty, item.unitPrice, item.discount);
+        const amount = computeLineAmount(qty, item.unitPrice, item.discount);
+        subTotal += amount;
+        if (item.isTaxable) taxableSubTotal += amount;
       }
     });
-    const effectiveRate = invoice.isTaxable ? taxRate : 0;
-    const tax = subTotal * effectiveRate;
+    const tax = invoice.isTaxable ? taxableSubTotal * taxRate : 0;
     return { subTotal, tax, total: subTotal + tax };
   }, [selectedItems, lineItems, invoice.isTaxable, taxRate]);
 
@@ -228,23 +230,28 @@ export function ProcessReturnModal({
           quantity: selectedItems.get(item.id) ?? 0,
         }));
 
+      let inventoryRestored = false;
       if (inventoryLineItems.length > 0) {
         const inventoryResult = await window.electron.invoke(
           IpcChannel.PROCESS_INVOICE_RETURN,
           { invNumber: invoice.invNumber, lineItems: inventoryLineItems, returnDate: returnDateStr },
         );
         if (!inventoryResult.success) {
-          console.warn('Failed to restore inventory:', inventoryResult.error);
+          throw new Error(inventoryResult.error || 'Failed to restore inventory');
         }
+        inventoryRestored = true;
       }
 
       // 2. Update the source invoice line items (reverse the sale)
       let newSubTotal = 0;
+      let newTaxableSubTotal = 0;
       for (const item of lineItems) {
         const returnedQty = selectedItems.get(item.id);
         if (returnedQty === undefined) {
           // Item not returned - keep as-is
-          newSubTotal += computeLineAmount(item.quantity, item.unitPrice, item.discount);
+          const amount = computeLineAmount(item.quantity, item.unitPrice, item.discount);
+          newSubTotal += amount;
+          if (item.isTaxable) newTaxableSubTotal += amount;
         } else if (returnedQty >= item.quantity) {
           // Fully returned - remove the line item from the invoice
           await window.electron.invoke(IpcChannel.DELETE_DOCUMENT_LINE_ITEM, { id: item.id });
@@ -260,12 +267,12 @@ export function ProcessReturnModal({
             },
           });
           newSubTotal += newAmount;
+          if (item.isTaxable) newTaxableSubTotal += newAmount;
         }
       }
 
       // 3. Recalculate and update invoice totals
-      const effectiveRate = invoice.isTaxable ? taxRate : 0;
-      const newTax = newSubTotal * effectiveRate;
+      const newTax = invoice.isTaxable ? newTaxableSubTotal * taxRate : 0;
       const newTotal = newSubTotal + newTax;
       await window.electron.invoke(IpcChannel.UPDATE_INVOICE, {
         id: invoice.id,
@@ -322,6 +329,16 @@ export function ProcessReturnModal({
           });
         }
 
+        // The credited amount is drawn down from what was paid - reduce
+        // totalPaid (and recompute status) the same way a payment does.
+        if (amountPaid > 0.001) {
+          const reduction = -Math.min(totals.total, amountPaid);
+          await window.electron.invoke(IpcChannel.RECORD_INVOICE_PAYMENT, {
+            id: invoice.id,
+            amount: reduction.toFixed(2),
+          });
+        }
+
         refundSummary = `Credit note ${crNumber} for ${formatCurrency(totals.total)} issued as store credit.`;
       } else if (moneyRefundAmount > 0.001) {
         // Cash / bank transfer / card void - record a negative payment.
@@ -350,7 +367,7 @@ export function ProcessReturnModal({
 
       notifications.show({
         title: 'Return Processed',
-        message: `${selectedLineItems.length} item${selectedLineItems.length !== 1 ? 's' : ''} returned. Inventory restored. ${refundSummary}`,
+        message: `${selectedLineItems.length} item${selectedLineItems.length !== 1 ? 's' : ''} returned.${inventoryRestored ? ' Inventory restored.' : ''} ${refundSummary}`,
         color: 'green',
       });
 
@@ -368,6 +385,7 @@ export function ProcessReturnModal({
     }
   }, [
     totals,
+    amountPaid,
     returnDate,
     invoice,
     lineItems,

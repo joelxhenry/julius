@@ -14,6 +14,7 @@
  * recorded to the access_overrides audit table.
  */
 export { usePermissions } from './usePermissions';
+export { canAuthorise } from './canAuthorise';
 export type { UsePermissions } from './usePermissions';
 export { PermissionGate } from './PermissionGate';
 export { PermissionButton } from './PermissionButton';

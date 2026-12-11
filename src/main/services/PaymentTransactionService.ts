@@ -250,24 +250,14 @@ export class PaymentTransactionService {
       throw new Error('Payment not found');
     }
 
-    // Check if already voided (look for a reversal payment)
-    const existingPayments = await this.db
+    // Check if already voided (look for a reversal payment pointing at this one)
+    const existingReversal = await this.db
       .select()
       .from(schema.payments)
-      .where(
-        and(
-          eq(schema.payments.documentNumber, originalPayment.documentNumber),
-          eq(schema.payments.documentType, originalPayment.documentType)
-        )
-      );
+      .where(eq(schema.payments.voidedPaymentId, paymentId))
+      .limit(1);
 
-    const hasReversal = existingPayments.some(p =>
-      parseFloat(p.amount) < 0 &&
-      p.paymentDesc?.includes('VOID') &&
-      Math.abs(parseFloat(p.amount)) === Math.abs(parseFloat(originalPayment.amount))
-    );
-
-    if (hasReversal) {
+    if (existingReversal.length > 0) {
       throw new Error('This payment has already been voided');
     }
 
@@ -302,6 +292,7 @@ export class PaymentTransactionService {
       paymentDesc: `VOID: ${voidReason}`,
       paymentDate,
       processedById: voidedById,
+      voidedPaymentId: paymentId,
     });
 
     let updatedInvoice: schema.Invoice | null = null;

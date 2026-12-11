@@ -10,7 +10,14 @@ import { IconFileInvoice, IconPlus, IconRefresh } from '@tabler/icons-react';
 import { IpcChannel } from '../../../shared/types/ipc';
 import { QuotationDetailHeader, QuotationDetailInfoBar, PriceChangeWarningModal } from '../../components/quotations';
 import type { PriceChange } from '../../components/quotations';
-import { InvoiceLineItemsReadOnly } from '../../components/invoices';
+import {
+  InvoiceLineItemsReadOnly,
+  AdminOverrideModal,
+  StockOverrideModal,
+  type CreditCheckResult,
+  type AdminOverrideResult,
+  type StockShortItem,
+} from '../../components/invoices';
 import { LookupTicketButton, PrintButton, BackButton } from '../../components/common';
 import { useTaxRate } from '../../hooks';
 import { usePermissions } from '../../permissions';
@@ -90,6 +97,15 @@ export function QuotationDetailPage() {
   const [priceChanges, setPriceChanges] = useState<PriceChange[]>([]);
   const [isCheckingPrices, setIsCheckingPrices] = useState(false);
   const { taxRate } = useTaxRate();
+
+  // Conversion is a sale like any other - it must pass the same credit and
+  // stock gates a direct invoice issue applies before it's allowed through.
+  const [creditCheck, setCreditCheck] = useState<CreditCheckResult | null>(null);
+  const [overrideModalOpen, { open: openOverrideModal, close: closeOverrideModal }] = useDisclosure(false);
+  const [stockModalOpen, { open: openStockModal, close: closeStockModal }] = useDisclosure(false);
+  const [stockShortItems, setStockShortItems] = useState<StockShortItem[]>([]);
+  const stockOverrideRef = useRef<AdminOverrideResult | undefined>(undefined);
+  const creditOverrideRef = useRef<AdminOverrideResult | undefined>(undefined);
 
   // Cache for adjacent quotations
   const quotationCacheRef = useRef<Map<number, QuotationCache>>(new Map());
@@ -292,33 +308,106 @@ export function QuotationDetailPage() {
     return changes;
   }, [quotation, lineItems, fetchCurrentUnitPrice]);
 
-  // Entry point for the "Convert to Invoice" button: check for stale prices
-  // first, and route to the price-change warning if any are found.
+  // Fresh, blocking inventory availability check - same gate a direct invoice
+  // issue applies before stock is allowed to go negative.
+  const runBlockingStockCheck = useCallback(async (): Promise<StockShortItem[]> => {
+    const items = lineItems
+      .filter((i) => i.sku && i.quantity > 0)
+      .map((i) => ({ sku: i.sku, quantity: i.quantity }));
+    if (items.length === 0) return [];
+    try {
+      const res = await window.electron.invoke(IpcChannel.CHECK_INVOICE_INVENTORY, { lineItems: items });
+      if (!res.success || !res.data) return [];
+      return (res.data as Array<{ sku: string; requestedQty: number; availableQty: number }>).map((w) => ({
+        sku: w.sku,
+        description: lineItems.find((li) => li.sku === w.sku)?.description || w.sku,
+        requestedQty: w.requestedQty,
+        availableQty: w.availableQty,
+      }));
+    } catch (error) {
+      console.error('Blocking inventory check failed:', error);
+      return [];
+    }
+  }, [lineItems]);
+
+  // Resume point once the price-change scan is clear: proceeds to the plain
+  // confirmation or the stale-price warning.
+  const proceedToConvertFlow = useCallback(async () => {
+    setIsCheckingPrices(true);
+    try {
+      const changes = await detectPriceChanges();
+      setPriceChanges(changes);
+      if (changes.length > 0) {
+        openPriceWarning();
+      } else {
+        openConvertModal();
+      }
+    } catch (error) {
+      console.error('Failed to check prices:', error);
+      // On failure, fall back to the plain conversion confirmation.
+      setPriceChanges([]);
+      openConvertModal();
+    } finally {
+      setIsCheckingPrices(false);
+    }
+  }, [detectPriceChanges, openPriceWarning, openConvertModal]);
+
+  // Run the credit check, opening the admin-override gate if required. Returns
+  // true if the caller may proceed (either clear, or already overridden).
+  const checkCreditThenProceed = useCallback(async () => {
+    if (quotation?.clientId && !creditOverrideRef.current) {
+      const creditResult = await window.electron.invoke(IpcChannel.CHECK_CLIENT_CREDIT, {
+        clientId: quotation.clientId,
+      });
+      if (creditResult.success && creditResult.data?.requiresAdminOverride) {
+        setCreditCheck(creditResult.data);
+        openOverrideModal();
+        return;
+      }
+    }
+    await proceedToConvertFlow();
+  }, [quotation, openOverrideModal, proceedToConvertFlow]);
+
+  // Entry point for the "Convert to Invoice" button: the same stock and
+  // credit gates a direct invoice issue applies, then stale-price check,
+  // then the conversion confirmation itself.
   const handleOpenConvert = useCallback(async () => {
     if (!quotation) return;
     runWithPermission(
       { permissionCode: 'CONVERT_QUOTATION', actionLabel: `Convert quotation ${quotation.quoteNum}`, context: { entity: 'quotation', id: quotation.id } },
       async () => {
-        setIsCheckingPrices(true);
-        try {
-          const changes = await detectPriceChanges();
-          setPriceChanges(changes);
-          if (changes.length > 0) {
-            openPriceWarning();
-          } else {
-            openConvertModal();
-          }
-        } catch (error) {
-          console.error('Failed to check prices:', error);
-          // On failure, fall back to the plain conversion confirmation.
-          setPriceChanges([]);
-          openConvertModal();
-        } finally {
-          setIsCheckingPrices(false);
+        stockOverrideRef.current = undefined;
+        creditOverrideRef.current = undefined;
+
+        const shortItems = await runBlockingStockCheck();
+        if (shortItems.length > 0) {
+          setStockShortItems(shortItems);
+          openStockModal();
+          return;
         }
+
+        await checkCreditThenProceed();
       }
     );
-  }, [quotation, detectPriceChanges, openPriceWarning, openConvertModal, runWithPermission]);
+  }, [quotation, runBlockingStockCheck, checkCreditThenProceed, openStockModal, runWithPermission]);
+
+  const handleStockOverrideApproved = useCallback(
+    (result: AdminOverrideResult) => {
+      stockOverrideRef.current = result;
+      closeStockModal();
+      checkCreditThenProceed();
+    },
+    [closeStockModal, checkCreditThenProceed]
+  );
+
+  const handleCreditOverrideApproved = useCallback(
+    (result: AdminOverrideResult) => {
+      creditOverrideRef.current = result;
+      closeOverrideModal();
+      proceedToConvertFlow();
+    },
+    [closeOverrideModal, proceedToConvertFlow]
+  );
 
   // Convert quotation to active invoice.
   // Changed line items are always re-priced to the current inventory price and
@@ -359,6 +448,8 @@ export function QuotationDetailPage() {
           total = (sub + taxAmt).toFixed(2);
         }
 
+        const override = creditOverrideRef.current ?? stockOverrideRef.current;
+
         // Create a new invoice as active with quotation data
         const invoiceData = {
           invDate: new Date().toISOString().split('T')[0],
@@ -380,6 +471,11 @@ export function QuotationDetailPage() {
           // than re-prompting for an access code on conversion.
           issuedAt: new Date(),
           issuedById: quotation.createdById ?? quotation.salespersonId ?? null,
+          ...(override && {
+            adminOverrideById: override.adminId,
+            adminOverrideNotes: override.notes,
+            adminOverrideAt: new Date(),
+          }),
         };
 
         // Create the invoice
@@ -406,6 +502,18 @@ export function QuotationDetailPage() {
             isTaxable: item.isTaxable,
             amount: item.amount,
           });
+        }
+
+        // Deduct stock for the new invoice - a quotation conversion is a sale
+        // like any other and was previously not touching inventory at all.
+        const transactionResult = await window.electron.invoke(IpcChannel.CREATE_INVOICE_TRANSACTIONS, {
+          invNumber: newInvoice.invNumber,
+          lineItems: itemsToWrite.map((item) => ({ sku: item.sku, quantity: item.quantity })),
+          invDate: invoiceData.invDate,
+        });
+        if (!transactionResult.success) {
+          console.error('Warning: Failed to update inventory transactions:', transactionResult.error);
+          notifications.show({ title: 'Warning', message: 'Invoice created but inventory may not have been updated', color: 'yellow' });
         }
 
         // Archive the quotation (mark as converted)
@@ -661,6 +769,25 @@ export function QuotationDetailPage() {
         onConfirm={() => handleConvertToInvoice()}
         loading={isConverting}
       />
+
+      {/* Stock Override Modal - blocks conversion if it would drive stock negative */}
+      <StockOverrideModal
+        opened={stockModalOpen}
+        onClose={closeStockModal}
+        shortItems={stockShortItems}
+        onApproved={handleStockOverrideApproved}
+      />
+
+      {/* Admin Override Modal - blocks conversion for a client with credit issues */}
+      {creditCheck && (
+        <AdminOverrideModal
+          opened={overrideModalOpen}
+          onClose={closeOverrideModal}
+          onApproved={handleCreditOverrideApproved}
+          clientName={quotation.clientName || 'Walk-in Customer'}
+          creditIssues={creditCheck.reasons}
+        />
+      )}
     </>
   );
 }

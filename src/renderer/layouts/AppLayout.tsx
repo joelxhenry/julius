@@ -1,6 +1,7 @@
 import { useEffect, useCallback, useRef } from 'react';
 import { AppShell, Box } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
+import { notifications } from '@mantine/notifications';
 import { Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { Sidebar } from '../components/layout/Sidebar';
 import { Header } from '../components/layout/Header';
@@ -40,7 +41,7 @@ function AppLayoutContent() {
   const navigate = useNavigate();
   const location = useLocation();
   const { registerShortcuts, unregisterShortcuts } = useKeyboardShortcutContext();
-  const { isSessionValid, hasPermission } = useAuth();
+  const { isSessionValid, hasPermission, isLoading: isAuthLoading } = useAuth();
   const { tabs, isTabbed, closeCurrentTab, nextTab, previousTab, selectTabByIndex } = useTabContext();
   const {
     navigateTo,
@@ -58,7 +59,20 @@ function AppLayoutContent() {
 
   const isDark = colorScheme === 'dark';
 
-  const previousPathRef = useRef<string>(location.pathname);
+  // Safe fallback, not the possibly-denied current path: if the app is
+  // reloaded directly on a route the user can't access, there is no earlier
+  // "previous" path to fall back to.
+  const previousPathRef = useRef<string>('/');
+
+  // Computed during render (not just in an effect) so a denied route never
+  // paints its real content first, even briefly, while the redirect effect
+  // below is still pending.
+  const currentRoutePermission = getRoutePermission(location.pathname);
+  const routeAccessDenied =
+    !isAuthLoading &&
+    isSessionValid &&
+    typeof currentRoutePermission === 'string' &&
+    !hasPermission(currentRoutePermission);
 
   // Handle PIN modal close (cancelled): navigate back to the previous path
   // if we were trying to access a protected route reached by URL/location
@@ -71,27 +85,39 @@ function AppLayoutContent() {
     }
   }, [pendingNavigation, closePinModal, location.pathname, navigate]);
 
-  // Track previous path
+  // Track previous path - only ever a path the user actually had access to,
+  // so cancelling out of a denied/PIN-gated route has somewhere safe to land.
   useEffect(() => {
-    if (isPublicRoute(location.pathname) || isSessionValid) {
+    if (isPublicRoute(location.pathname) || (isSessionValid && !routeAccessDenied)) {
       previousPathRef.current = location.pathname;
     }
-  }, [location.pathname, isSessionValid]);
+  }, [location.pathname, isSessionValid, routeAccessDenied]);
 
-  // Check route access on location change
+  // Check route access on location change: PIN gate first (session not yet
+  // verified), then the permission gate (session valid but lacking the
+  // route's required permission) - e.g. a direct hash edit + reload that
+  // bypasses the click-driven `navigateTo` guard entirely.
   useEffect(() => {
     const path = location.pathname;
 
-    // Skip if public route
-    if (isPublicRoute(path)) {
+    if (isPublicRoute(path) || isAuthLoading) {
       return;
     }
 
-    // Check if session is valid for protected routes
     if (!isSessionValid) {
       requirePinFor(path);
+      return;
     }
-  }, [location.pathname, isSessionValid, requirePinFor]);
+
+    if (routeAccessDenied) {
+      notifications.show({
+        title: 'Access Denied',
+        message: `You do not have permission to access ${getRouteDescription(path)}`,
+        color: 'red',
+      });
+      navigate(previousPathRef.current);
+    }
+  }, [location.pathname, isSessionValid, isAuthLoading, routeAccessDenied, requirePinFor, navigate]);
 
   // Register global navigation shortcuts with PIN verification.
   // Skip shortcuts for features the user can't access so the hidden page's
@@ -237,12 +263,12 @@ function AppLayoutContent() {
           <TabBar />
 
           {/* Show TabContainer when tabs exist AND we're on a tabbed route */}
-          {tabs.length > 0 && isTabbed(location.pathname) && (
+          {!routeAccessDenied && tabs.length > 0 && isTabbed(location.pathname) && (
             <TabContainer />
           )}
 
           {/* Show Outlet when on non-tabbed routes OR when no tabs exist */}
-          {(!isTabbed(location.pathname) || tabs.length === 0) && (
+          {!routeAccessDenied && (!isTabbed(location.pathname) || tabs.length === 0) && (
             <Box
               style={{
                 flex: 1,

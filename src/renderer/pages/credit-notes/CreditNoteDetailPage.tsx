@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useMemo } from 'react';
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useTabParams } from '../../hooks/useTabParams';
 import { useTabContext } from '../../contexts/TabContext';
@@ -134,6 +134,14 @@ export function CreditNoteDetailPage() {
   const [salespersonName, setSalespersonName] = useState<string | null>(null);
   const [refundModalOpen, setRefundModalOpen] = useState(false);
 
+  // `go` is recreated whenever TabContext re-renders, which would otherwise
+  // make `loadCreditNote` unstable and re-fire the load effect on every
+  // unrelated tab update. Read it through a ref so only `id` drives reloads.
+  const goRef = useRef(go);
+  useEffect(() => {
+    goRef.current = go;
+  }, [go]);
+
   const loadCreditNote = useCallback(async () => {
     if (!id) return;
     setIsLoading(true);
@@ -167,14 +175,14 @@ export function CreditNoteDetailPage() {
         }
       } else {
         notifications.show({ title: 'Error', message: 'Credit note not found', color: 'red' });
-        go('/credit-notes');
+        goRef.current('/credit-notes');
       }
     } catch (error) {
       notifications.show({ title: 'Error', message: 'Failed to load credit note', color: 'red' });
     } finally {
       setIsLoading(false);
     }
-  }, [id, go]);
+  }, [id]);
 
   useEffect(() => {
     loadCreditNote();

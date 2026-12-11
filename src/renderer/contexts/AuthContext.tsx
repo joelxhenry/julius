@@ -14,8 +14,19 @@ interface AuthContextType {
   isLoading: boolean;
   isSessionValid: boolean;
   idleTimeout: number;
+  // Raw timestamp of the last recorded activity. Exposed (in addition to the
+  // derived `isSessionValid` snapshot) so a caller can re-check staleness
+  // against the current time on its own schedule, without waiting for this
+  // provider to re-render - which stops happening once activity events stop.
+  lastActivity: number;
   login: (username: string, password: string) => Promise<void>;
   verifyCredentials: (username: string, password: string) => Promise<SafeEmployee>;
+  // Establishes the session for an already-verified employee: sets `user`,
+  // resets activity, and records the login for the activity log. Separate
+  // from `verifyCredentials` so a one-off re-check (e.g. a permission-gate
+  // or override prompt) never silently swaps the active session to whoever
+  // typed their credentials into that prompt.
+  signIn: (employee: SafeEmployee) => Promise<void>;
   logout: (reason?: 'manual' | 'idle_timeout') => void;
   hasPermission: (permissionCode: string) => boolean;
   refreshActivity: () => void;
@@ -110,42 +121,34 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     localStorage.setItem(IDLE_TIMEOUT_KEY, timeout.toString());
   }, []);
 
-  // Username/password login (full login)
-  const login = useCallback(async (username: string, password: string) => {
+  // Establishes the session for an already-verified employee: sets `user`,
+  // resets activity, and records the login for the activity log. The only
+  // function that mutates the active session - callers that just need to
+  // confirm who someone is (without becoming them) must use
+  // `verifyCredentials` instead.
+  const signIn = useCallback(async (employee: SafeEmployee) => {
+    setUser(employee);
+    setLastActivity(Date.now());
+
+    // System User Tracking: log this login for the admin-viewable activity log
     try {
-      const result = await window.electron.invoke(IpcChannel.AUTHENTICATE_EMPLOYEE, { username, password });
-
-      if (!result.success) {
-        throw new Error(result.error || 'Authentication failed');
+      const sessionResult = await window.electron.invoke(IpcChannel.RECORD_USER_LOGIN, {
+        employeeId: employee.id,
+        employeeName: employeeDisplayName(employee),
+        username: employee.username,
+      });
+      if (sessionResult.success) {
+        setSessionId(sessionResult.data.id);
       }
-
-      const { employee: authenticatedEmployee } = result.data;
-
-      setUser(authenticatedEmployee);
-      setLastActivity(Date.now());
-
-      // System User Tracking: log this login for the admin-viewable activity log
-      try {
-        const sessionResult = await window.electron.invoke(IpcChannel.RECORD_USER_LOGIN, {
-          employeeId: authenticatedEmployee.id,
-          employeeName: employeeDisplayName(authenticatedEmployee),
-          username: authenticatedEmployee.username,
-        });
-        if (sessionResult.success) {
-          setSessionId(sessionResult.data.id);
-        }
-      } catch (trackingError) {
-        console.error('Failed to record login activity:', trackingError);
-      }
-
-    } catch (error) {
-      console.error('Login failed:', error);
-      throw error;
+    } catch (trackingError) {
+      console.error('Failed to record login activity:', trackingError);
     }
   }, []);
 
-  // Quick credential verification (used to identify/re-authenticate an employee
-  // for in-app actions, e.g. picking a salesperson or route-guard prompts).
+  // Pure credential verification - identifies/re-authenticates an employee
+  // for in-app actions (e.g. picking a salesperson, or a route-guard/override
+  // prompt) WITHOUT switching the active session. Call `signIn` separately
+  // if the intent is to actually log this employee in.
   const verifyCredentials = useCallback(async (username: string, password: string): Promise<SafeEmployee> => {
     try {
       const result = await window.electron.invoke(IpcChannel.AUTHENTICATE_EMPLOYEE, { username, password });
@@ -155,16 +158,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
 
       const { employee: verifiedEmployee } = result.data;
-
-      setUser(verifiedEmployee);
-      setLastActivity(Date.now());
-
       return verifiedEmployee;
     } catch (error) {
       console.error('Credential verification failed:', error);
       throw error;
     }
   }, []);
+
+  // Username/password login (full login): verify then establish the session.
+  const login = useCallback(async (username: string, password: string) => {
+    try {
+      const employee = await verifyCredentials(username, password);
+      await signIn(employee);
+    } catch (error) {
+      console.error('Login failed:', error);
+      throw error;
+    }
+  }, [verifyCredentials, signIn]);
 
   const logout = useCallback((reason: 'manual' | 'idle_timeout' = 'manual') => {
     if (sessionId != null) {
@@ -204,8 +214,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     isLoading,
     isSessionValid: isSessionValid(),
     idleTimeout,
+    lastActivity,
     login,
     verifyCredentials,
+    signIn,
     logout,
     hasPermission,
     refreshActivity,

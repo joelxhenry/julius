@@ -174,6 +174,7 @@ export function InventoryDetailPage() {
   const [variantsLoading, setVariantsLoading] = useState(false);
   const [addVariantOpen, setAddVariantOpen] = useState(false);
   const [editingVariant, setEditingVariant] = useState<Variant | null>(null);
+  const [variantToDelete, setVariantToDelete] = useState<number | null>(null);
   const [variantSubmitting, setVariantSubmitting] = useState(false);
 
   // Alternates state
@@ -492,13 +493,14 @@ export function InventoryDetailPage() {
     const currentQuantity = targetVariant ? targetVariant.quantity : item.quantity;
 
     try {
+      const quantity = Number(values.quantity);
       let newQuantity: number;
       if (values.adjustmentType === 'set') {
-        newQuantity = values.quantity;
+        newQuantity = quantity;
       } else if (values.adjustmentType === 'add') {
-        newQuantity = currentQuantity + values.quantity;
+        newQuantity = currentQuantity + quantity;
       } else {
-        newQuantity = currentQuantity - values.quantity;
+        newQuantity = currentQuantity - quantity;
       }
 
       const result = targetVariant
@@ -516,8 +518,8 @@ export function InventoryDetailPage() {
           values.adjustmentType === 'set'
             ? newQuantity - currentQuantity
             : values.adjustmentType === 'add'
-            ? values.quantity
-            : -values.quantity;
+            ? quantity
+            : -quantity;
 
         // Create transaction record. For variants, sku stays the parent SKU and
         // variantSku carries the variant (matching the schema convention).
@@ -646,8 +648,9 @@ export function InventoryDetailPage() {
     }
   };
 
-  const handleDeleteVariant = async (variantId: number) => {
-    if (!item) return;
+  const handleDeleteVariant = async () => {
+    if (!item || variantToDelete === null) return;
+    const variantId = variantToDelete;
 
     try {
       const result = await window.electron.invoke(IpcChannel.DELETE_VARIANT, { id: variantId });
@@ -673,6 +676,8 @@ export function InventoryDetailPage() {
         message: err instanceof Error ? err.message : 'An error occurred',
         color: 'red',
       });
+    } finally {
+      setVariantToDelete(null);
     }
   };
 
@@ -1199,7 +1204,7 @@ export function InventoryDetailPage() {
             onDeleteVariant={(variantId) =>
               runWithPermission(
                 { permissionCode: 'MANAGE_VARIANTS', actionLabel: 'Delete variant', context: { entity: 'variant', id: variantId } },
-                () => handleDeleteVariant(variantId)
+                () => setVariantToDelete(variantId)
               )
             }
           />
@@ -1293,6 +1298,7 @@ export function InventoryDetailPage() {
                 label="Variant"
                 description="Select the variant to adjust"
                 data={adjustVariantOptions}
+                allowDeselect={false}
                 {...stockAdjustForm.getInputProps('variantSku')}
               />
             )}
@@ -1317,6 +1323,7 @@ export function InventoryDetailPage() {
                 { value: 'add', label: 'Add to current quantity' },
                 { value: 'subtract', label: 'Subtract from current quantity' },
               ]}
+              allowDeselect={false}
               {...stockAdjustForm.getInputProps('adjustmentType')}
             />
 
@@ -1365,6 +1372,28 @@ export function InventoryDetailPage() {
           }}
           loading={variantSubmitting}
         />
+      </Modal>
+
+      {/* Delete Variant Confirmation */}
+      <Modal
+        opened={variantToDelete !== null}
+        onClose={() => setVariantToDelete(null)}
+        title="Delete Variant"
+        centered
+      >
+        <Stack gap="md">
+          <Text size="sm">
+            Are you sure you want to delete this variant? This cannot be undone.
+          </Text>
+          <Group justify="flex-end">
+            <Button variant="subtle" onClick={() => setVariantToDelete(null)}>
+              Cancel
+            </Button>
+            <Button color="red" onClick={handleDeleteVariant}>
+              Delete
+            </Button>
+          </Group>
+        </Stack>
       </Modal>
 
       {/* Add Alternate Modal */}

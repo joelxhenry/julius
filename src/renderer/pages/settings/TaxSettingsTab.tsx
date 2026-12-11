@@ -87,7 +87,7 @@ export function TaxSettingsTab() {
     setIsSaving(true);
 
     try {
-      const taxRateDecimal = form.values.taxRate / 100; // Convert percentage to decimal
+      const taxRateDecimal = Number(form.values.taxRate) / 100; // Convert percentage to decimal
 
       const result = await window.electron.invoke(IpcChannel.SET_SYSTEM_SETTING, {
         key: 'tax_rate',
@@ -137,7 +137,7 @@ export function TaxSettingsTab() {
 
   // Calculate example amounts for preview
   const exampleSubTotal = 10000;
-  const previewTaxRate = form.values.taxRate / 100;
+  const previewTaxRate = Number(form.values.taxRate) / 100;
   const exampleTax = exampleSubTotal * previewTaxRate;
   const exampleTotal = exampleSubTotal + exampleTax;
 
@@ -200,7 +200,7 @@ export function TaxSettingsTab() {
                       </Table.Td>
                     </Table.Tr>
                     <Table.Tr>
-                      <Table.Td c="dimmed">Tax ({form.values.taxRate.toFixed(1)}%):</Table.Td>
+                      <Table.Td c="dimmed">Tax ({Number(form.values.taxRate).toFixed(1)}%):</Table.Td>
                       <Table.Td ta="right">
                         ${exampleTax.toLocaleString('en-US', { minimumFractionDigits: 2 })}
                       </Table.Td>

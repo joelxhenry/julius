@@ -411,6 +411,7 @@ export function QuotationsPage() {
         title="Salesperson Verification"
         description="Search for the salesperson's name and enter their password to create a quotation."
         requiredPermission="CREATE_QUOTE"
+        establishesSession={false}
       />
     </>
   );
