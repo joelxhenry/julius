@@ -6,6 +6,7 @@ import { useDisclosure } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
 import { IpcChannel } from '../../../shared/types/ipc';
 import { formatVariantName } from '../../../shared/utils/variantName';
+import { formatLocalDateString } from '../../../shared/utils/date';
 import { useTabContext } from '../../contexts/TabContext';
 import { useContentNavigation } from '../../hooks/useContentNavigation';
 import { AccessCodeConfirmModal, recordActionAuthorization, type ConfirmedActor } from '../../permissions';
@@ -230,6 +231,11 @@ export function InvoiceCreatePage() {
   // confirmed with their access code (stamped as issuer / put on record).
   const creditOverrideRef = useRef<AdminOverrideResult | undefined>(undefined);
   const actorRef = useRef<ConfirmedActor | null>(null);
+  // Synchronous re-entrancy guard: a fast double-click on "Record Payment" calls
+  // this handler twice before the first `await` resolves and `savingAction`
+  // state has re-rendered the button as disabled, which created two paid
+  // invoices (GAP-01). A ref updates immediately, a state flag does not.
+  const isCreatingInvoiceWithPaymentRef = useRef(false);
 
   // Variant selection
   const [variantModalOpen, setVariantModalOpen] = useState(false);
@@ -503,11 +509,13 @@ export function InvoiceCreatePage() {
   // Create invoice with payment
   const handleCreateInvoiceWithPayment = useCallback(
     async (paymentEntries: PaymentEntry[]) => {
+      if (isCreatingInvoiceWithPaymentRef.current) return;
+      isCreatingInvoiceWithPaymentRef.current = true;
       setSavingAction('pay');
       try {
         const result = await window.electron.invoke(IpcChannel.CREATE_INVOICE_WITH_PAYMENT, {
           invoiceData: {
-            invDate: formState.invDate.toISOString().split('T')[0],
+            invDate: formatLocalDateString(formState.invDate),
             salespersonId: formState.salespersonId,
             clientId: formState.clientId,
             clientName: client?.clientName || clientSearch.trim() || null,
@@ -566,6 +574,7 @@ export function InvoiceCreatePage() {
           color: 'red',
         });
       } finally {
+        isCreatingInvoiceWithPaymentRef.current = false;
         setSavingAction(null);
         closePaymentEntryModal();
       }
@@ -592,7 +601,7 @@ export function InvoiceCreatePage() {
           // Update invoice details only — inventory items are locked once an
           // invoice exists; use Process Return to adjust quantities/stock.
           const updateData = {
-            invDate: formState.invDate.toISOString().split('T')[0],
+            invDate: formatLocalDateString(formState.invDate),
             salespersonId: formState.salespersonId,
             clientId: formState.clientId,
             clientName: client?.clientName || clientSearch.trim() || null,
@@ -622,7 +631,7 @@ export function InvoiceCreatePage() {
         } else {
           // Create new invoice
           const invoiceData = {
-            invDate: formState.invDate.toISOString().split('T')[0],
+            invDate: formatLocalDateString(formState.invDate),
             salespersonId: formState.salespersonId,
             clientId: formState.clientId,
             clientName: client?.clientName || clientSearch.trim() || null,
@@ -677,7 +686,7 @@ export function InvoiceCreatePage() {
           const transactionResult = await window.electron.invoke(IpcChannel.CREATE_INVOICE_TRANSACTIONS, {
             invNumber,
             lineItems: lineItems.map(item => ({ sku: item.sku, quantity: item.quantity })),
-            invDate: formState.invDate.toISOString().split('T')[0],
+            invDate: formatLocalDateString(formState.invDate),
           });
 
           if (!transactionResult.success) {
@@ -937,6 +946,7 @@ export function InvoiceCreatePage() {
         onSubmit={handleCreateInvoiceWithPayment}
         invoiceTotal={totals.total}
         clientId={formState.clientId}
+        submitting={savingAction === 'pay'}
       />
 
       {/* Floating Alerts */}

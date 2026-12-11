@@ -364,12 +364,23 @@ export class InventoryService extends BaseService<
       if (condition) conditions.push(condition);
     }
 
-    return this.db
-      .select()
+    const rows = await this.db
+      .select({ inventory: schema.inventory, baseQuantity: schema.variants.quantity })
       .from(schema.inventory)
+      .leftJoin(
+        schema.variants,
+        and(eq(schema.variants.parentSku, schema.inventory.sku), eq(schema.variants.isBase, true))
+      )
       .where(and(...conditions))
       .orderBy(asc(schema.inventory.sku))
       .limit(limit);
+
+    // The base variant's quantity is what sales, returns and the stock check
+    // actually read (see INV-06/INV-15); inventory.quantity alone can lag behind it.
+    return rows.map(({ inventory, baseQuantity }) => ({
+      ...inventory,
+      quantity: baseQuantity ?? inventory.quantity,
+    }));
   }
 
   async getVariantsBySku(parentSku: string): Promise<schema.Variant[]> {
@@ -549,23 +560,45 @@ export class InventoryService extends BaseService<
     return results[0] || null;
   }
 
+  /**
+   * Writes inventory.quantity AND mirrors it onto the base variant, in one
+   * transaction. Sales, returns and the stock check all read the variant
+   * quantity, not inventory.quantity (see INV-06) - without this, Bulk Stock
+   * Update and Mass Update (the only two callers that don't already target a
+   * specific variant) would change a number nothing actually sells from.
+   */
   async updateStock(id: number, quantity: number): Promise<schema.Inventory | null> {
-    const results = await this.db
-      .update(schema.inventory)
-      .set({ quantity, updatedAt: new Date() })
-      .where(eq(schema.inventory.id, id))
-      .returning();
-    return results[0] || null;
+    return this.db.transaction(async (tx) => {
+      const [updated] = await tx
+        .update(schema.inventory)
+        .set({ quantity, updatedAt: new Date() })
+        .where(eq(schema.inventory.id, id))
+        .returning();
+      if (!updated) return null;
+
+      await tx
+        .update(schema.variants)
+        .set({ quantity, updatedAt: new Date() })
+        .where(and(eq(schema.variants.parentSku, updated.sku), eq(schema.variants.isBase, true)));
+
+      return updated;
+    });
   }
 
   async findLowStock(): Promise<schema.Inventory[]> {
-    // Find items where quantity <= minLevel
-    const results = await this.db
-      .select()
-      .from(schema.inventory);
+    // Compare against the base variant's quantity, not inventory.quantity -
+    // the latter can lag behind actual sellable stock (see INV-06).
+    const rows = await this.db
+      .select({ inventory: schema.inventory, baseQuantity: schema.variants.quantity })
+      .from(schema.inventory)
+      .leftJoin(
+        schema.variants,
+        and(eq(schema.variants.parentSku, schema.inventory.sku), eq(schema.variants.isBase, true))
+      );
 
-    // Filter in JS since Drizzle doesn't support column comparisons easily
-    return results.filter(item => item.quantity <= item.minLevel);
+    return rows
+      .map(({ inventory, baseQuantity }) => ({ ...inventory, quantity: baseQuantity ?? inventory.quantity }))
+      .filter((item) => item.quantity <= item.minLevel);
   }
 
   /**

@@ -4,6 +4,7 @@ import { useDisclosure } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
 import { IconCash, IconReceipt, IconDotsVertical, IconX } from '@tabler/icons-react';
 import { IpcChannel } from '../../../shared/types/ipc';
+import { parseLocalDateString } from '../../../shared/utils/date';
 import { useAuth } from '../../contexts/AuthContext';
 import { useContentNavigation } from '../../hooks/useContentNavigation';
 import { useEmployeeNames } from '../../hooks/useEmployeeNames';
@@ -42,7 +43,7 @@ const formatCurrency = (value: string | number) => {
 
 const formatDate = (dateStr: string | null) => {
   if (!dateStr) return '-';
-  const date = new Date(dateStr);
+  const date = parseLocalDateString(dateStr);
   return date.toLocaleDateString('en-US', {
     year: 'numeric',
     month: 'short',

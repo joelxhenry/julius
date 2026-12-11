@@ -34,6 +34,7 @@ import {
   IconRefresh,
 } from '@tabler/icons-react';
 import { IpcChannel } from '../../../shared/types/ipc';
+import { parseLocalDateString } from '../../../shared/utils/date';
 import { useAuth } from '../../contexts/AuthContext';
 import { useTabContext } from '../../contexts/TabContext';
 import { useContentNavigation } from '../../hooks/useContentNavigation';
@@ -69,7 +70,7 @@ const formatCurrency = (value: string | number) => {
 
 const formatDate = (dateStr: string | null) => {
   if (!dateStr) return '-';
-  const date = new Date(dateStr);
+  const date = parseLocalDateString(dateStr);
   return date.toLocaleDateString('en-US', {
     year: 'numeric',
     month: 'long',

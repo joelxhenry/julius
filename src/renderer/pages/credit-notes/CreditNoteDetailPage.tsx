@@ -34,6 +34,7 @@ import {
   IconRefresh,
 } from '@tabler/icons-react';
 import { IpcChannel } from '../../../shared/types/ipc';
+import { parseLocalDateString } from '../../../shared/utils/date';
 import { PrintButton, DataTable, Column, BackButton } from '../../components/common';
 import { CreditNoteRefundModal } from '../../components/invoices';
 
@@ -115,7 +116,7 @@ const formatCurrency = (value: string | number | null) => {
 
 const formatDate = (dateStr: string | null) => {
   if (!dateStr) return '-';
-  const date = new Date(dateStr);
+  const date = parseLocalDateString(dateStr);
   return date.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
 };
 

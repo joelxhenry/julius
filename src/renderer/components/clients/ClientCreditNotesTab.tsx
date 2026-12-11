@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { Paper, Badge, Text, Group, Stack } from '@mantine/core';
 import { DataTable, Column } from '../common/DataTable';
 import { IpcChannel } from '../../../shared/types/ipc';
+import { parseLocalDateString } from '../../../shared/utils/date';
 
 interface CreditNote {
   id: number;
@@ -24,7 +25,7 @@ const formatCurrency = (value: string | null) => {
 };
 
 const formatDate = (dateStr: string) => {
-  const date = new Date(dateStr);
+  const date = parseLocalDateString(dateStr);
   return date.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
 };
 

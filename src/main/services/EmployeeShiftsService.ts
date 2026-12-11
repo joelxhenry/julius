@@ -2,6 +2,7 @@ import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { eq, and, gte, lte, isNull, desc } from 'drizzle-orm';
 import * as schema from '../database/schema';
 import { BaseService } from './BaseService';
+import { formatLocalDateString } from '../../shared/utils/date';
 
 export class EmployeeShiftsService extends BaseService<
   typeof schema.employeeShifts,
@@ -62,7 +63,7 @@ export class EmployeeShiftsService extends BaseService<
       throw new Error('Employee is already clocked in');
     }
     const now = new Date();
-    const shiftDate = now.toISOString().split('T')[0];
+    const shiftDate = formatLocalDateString(now);
     return this.create({
       employeeId,
       shiftDate,

@@ -35,6 +35,7 @@ import { useNavigate } from 'react-router-dom';
 import * as XLSX from 'xlsx';
 import { IpcChannel } from '../../../shared/types/ipc';
 import { arrayToDisplayString } from '../../../shared/utils/arrayFields';
+import { formatLocalDateString } from '../../../shared/utils/date';
 import { useAuth } from '../../contexts/AuthContext';
 import { employeeDisplayName } from '../../utils/employeeName';
 
@@ -489,7 +490,7 @@ export function MassUpdatePage({ onBack }: { onBack?: () => void } = {}) {
     setBusy(true);
     setProgress({ done: 0, total: validRows.length });
 
-    const today = new Date().toISOString().split('T')[0];
+    const today = formatLocalDateString(new Date());
     const trimmedReason = reason.trim().slice(0, REASON_MAX);
     const summary: RowOutcome[] = [];
     const updates: Record<number, { status: RowStatus; applyError?: string }> = {};

@@ -18,6 +18,7 @@ import { useDisclosure } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
 import { IconSearch, IconCash, IconDotsVertical, IconX, IconFileInvoice, IconReceipt, IconFilterOff, IconRefresh } from '@tabler/icons-react';
 import { IpcChannel } from '../../../shared/types/ipc';
+import { parseLocalDateString } from '../../../shared/utils/date';
 import { useAuth } from '../../contexts/AuthContext';
 import { useTabContext } from '../../contexts/TabContext';
 import { DataTable, Column } from '../../components/common/DataTable';
@@ -68,7 +69,7 @@ const formatCurrency = (value: string | number) => {
 
 const formatDate = (dateStr: string | null) => {
   if (!dateStr) return '-';
-  const date = new Date(dateStr);
+  const date = parseLocalDateString(dateStr);
   return date.toLocaleDateString('en-US', {
     year: 'numeric',
     month: 'short',

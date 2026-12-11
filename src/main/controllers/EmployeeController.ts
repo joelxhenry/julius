@@ -7,10 +7,28 @@ export class EmployeeController extends BaseController<EmployeeService> {
     super(service);
   }
 
+  /**
+   * Every path that returns an employee row must go through this: passwordHash
+   * must never reach the renderer, since any signed-in user can call these
+   * channels and an exposed hash is a working credential (sign-in also
+   * accepts the hash itself as the password).
+   */
+  private sanitize<T extends { passwordHash?: unknown } | null | undefined>(
+    employee: T
+  ): Omit<NonNullable<T>, 'passwordHash'> | null {
+    if (!employee) return null;
+    const { passwordHash, ...safe } = employee as any;
+    return safe;
+  }
+
+  private sanitizeList<T extends { passwordHash?: unknown }>(employees: T[]): Array<Omit<T, 'passwordHash'>> {
+    return employees.map((e) => this.sanitize(e)!);
+  }
+
   async getAll() {
     try {
       const employees = await this.service.findAll();
-      return this.wrapSuccess(employees);
+      return this.wrapSuccess(this.sanitizeList(employees));
     } catch (error) {
       return this.handleError(error);
     }
@@ -28,7 +46,7 @@ export class EmployeeController extends BaseController<EmployeeService> {
   async getPaginated(params: EmployeeQueryParams = {}) {
     try {
       const result = await this.service.findPaginated(params);
-      return this.wrapSuccess(result);
+      return this.wrapSuccess({ ...result, data: this.sanitizeList(result.data) });
     } catch (error) {
       return this.handleError(error);
     }
@@ -40,7 +58,7 @@ export class EmployeeController extends BaseController<EmployeeService> {
       if (!employee) {
         return { success: false, error: 'Employee not found' };
       }
-      return this.wrapSuccess(employee);
+      return this.wrapSuccess(this.sanitize(employee));
     } catch (error) {
       return this.handleError(error);
     }
@@ -52,7 +70,7 @@ export class EmployeeController extends BaseController<EmployeeService> {
       if (!employee) {
         return { success: false, error: 'Employee not found' };
       }
-      return this.wrapSuccess(employee);
+      return this.wrapSuccess(this.sanitize(employee));
     } catch (error) {
       return this.handleError(error);
     }
@@ -64,7 +82,7 @@ export class EmployeeController extends BaseController<EmployeeService> {
       if (!employee) {
         return { success: false, error: 'Employee not found' };
       }
-      return this.wrapSuccess(employee);
+      return this.wrapSuccess(this.sanitize(employee));
     } catch (error) {
       return this.handleError(error);
     }
@@ -73,7 +91,7 @@ export class EmployeeController extends BaseController<EmployeeService> {
   async getByBranch(branchId: number) {
     try {
       const employees = await this.service.findByBranch(branchId);
-      return this.wrapSuccess(employees);
+      return this.wrapSuccess(this.sanitizeList(employees));
     } catch (error) {
       return this.handleError(error);
     }
@@ -82,7 +100,7 @@ export class EmployeeController extends BaseController<EmployeeService> {
   async getActive() {
     try {
       const employees = await this.service.findActive();
-      return this.wrapSuccess(employees);
+      return this.wrapSuccess(this.sanitizeList(employees));
     } catch (error) {
       return this.handleError(error);
     }
@@ -91,7 +109,7 @@ export class EmployeeController extends BaseController<EmployeeService> {
   async getSalespeople() {
     try {
       const salespeople = await this.service.findSalespeople();
-      return this.wrapSuccess(salespeople);
+      return this.wrapSuccess(this.sanitizeList(salespeople));
     } catch (error) {
       return this.handleError(error);
     }
@@ -100,7 +118,7 @@ export class EmployeeController extends BaseController<EmployeeService> {
   async search(query: string) {
     try {
       const employees = await this.service.search(query);
-      return this.wrapSuccess(employees);
+      return this.wrapSuccess(this.sanitizeList(employees));
     } catch (error) {
       return this.handleError(error);
     }
@@ -118,7 +136,7 @@ export class EmployeeController extends BaseController<EmployeeService> {
   async create(data: schema.InsertEmployee) {
     try {
       const employee = await this.service.create(data);
-      return this.wrapSuccess(employee);
+      return this.wrapSuccess(this.sanitize(employee));
     } catch (error) {
       return this.handleError(error);
     }
@@ -130,7 +148,7 @@ export class EmployeeController extends BaseController<EmployeeService> {
       if (!employee) {
         return { success: false, error: 'Employee not found' };
       }
-      return this.wrapSuccess(employee);
+      return this.wrapSuccess(this.sanitize(employee));
     } catch (error) {
       return this.handleError(error);
     }
@@ -179,7 +197,7 @@ export class EmployeeController extends BaseController<EmployeeService> {
       if (!employee) {
         return { success: false, error: 'Employee not found' };
       }
-      return this.wrapSuccess(employee);
+      return this.wrapSuccess(this.sanitize(employee));
     } catch (error) {
       return this.handleError(error);
     }
@@ -191,7 +209,7 @@ export class EmployeeController extends BaseController<EmployeeService> {
       if (!employee) {
         return { success: false, error: 'Employee not found' };
       }
-      return this.wrapSuccess(employee);
+      return this.wrapSuccess(this.sanitize(employee));
     } catch (error) {
       return this.handleError(error);
     }
@@ -203,7 +221,7 @@ export class EmployeeController extends BaseController<EmployeeService> {
       if (!employee) {
         return { success: false, error: 'Employee not found' };
       }
-      return this.wrapSuccess(employee);
+      return this.wrapSuccess(this.sanitize(employee));
     } catch (error) {
       return this.handleError(error);
     }
@@ -215,7 +233,7 @@ export class EmployeeController extends BaseController<EmployeeService> {
       if (!employee) {
         return { success: false, error: 'Employee not found' };
       }
-      return this.wrapSuccess(employee);
+      return this.wrapSuccess(this.sanitize(employee));
     } catch (error) {
       return this.handleError(error);
     }

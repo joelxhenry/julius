@@ -24,6 +24,7 @@ import type {
   ProductListStatus,
   ProductListWithCount,
 } from '../../../shared/types/productList';
+import { parseLocalDateString } from '../../../shared/utils/date';
 
 const STATUS_META: Record<ProductListStatus, { label: string; color: string }> = {
   open: { label: 'Open', color: 'blue' },
@@ -32,7 +33,11 @@ const STATUS_META: Record<ProductListStatus, { label: string; color: string }> =
 };
 
 const formatDate = (value: string | Date) =>
-  new Date(value).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+  (typeof value === 'string' ? parseLocalDateString(value) : value).toLocaleDateString('en-US', {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  });
 
 export function ProductListsPage() {
   const { go } = useContentNavigation();

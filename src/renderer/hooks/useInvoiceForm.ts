@@ -1,4 +1,5 @@
 import { useState, useCallback } from 'react';
+import { parseLocalDateString } from '../../shared/utils/date';
 
 interface LocationState {
   salespersonId?: number;
@@ -65,7 +66,7 @@ export function useInvoiceForm(options: UseInvoiceFormOptions = {}): [InvoiceFor
   }, [locationState]);
 
   const loadFromInvoice = useCallback((invoice: any) => {
-    setInvDate(new Date(invoice.invDate));
+    setInvDate(parseLocalDateString(invoice.invDate));
     setReference(invoice.reference || '');
     setClientId(invoice.clientId);
     setIsTaxable(invoice.isTaxable);

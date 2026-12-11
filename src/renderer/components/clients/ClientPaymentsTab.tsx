@@ -13,6 +13,7 @@ import { notifications } from '@mantine/notifications';
 import { DataTable, Column } from '../common/DataTable';
 import { DateRangeFilter, DateRangeValue, getLastNDaysRange } from '../common/DateRangeFilter';
 import { IpcChannel } from '../../../shared/types/ipc';
+import { parseLocalDateString } from '../../../shared/utils/date';
 import type { ExportColumn, ExportFormat, ExportRequest } from '../../../shared/types/export';
 import type { PrintOutputMode } from '../../../shared/types/print';
 import { usePaymentReportPrint } from '../../hooks';
@@ -76,7 +77,7 @@ const formatCurrency = (value: string | null) => {
 };
 
 const formatDate = (dateStr: string) => {
-  const date = new Date(dateStr);
+  const date = parseLocalDateString(dateStr);
   return date.toLocaleDateString('en-US', {
     year: 'numeric',
     month: 'short',

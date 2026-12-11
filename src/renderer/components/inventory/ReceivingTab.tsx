@@ -29,6 +29,7 @@ import { DateRangeFilter, DateRangeValue } from '../common/DateRangeFilter';
 import { useContentNavigation } from '../../hooks/useContentNavigation';
 import { useReceivingReferencePrint } from '../../hooks/useReceivingReferencePrint';
 import { IpcChannel } from '../../../shared/types/ipc';
+import { parseLocalDateString } from '../../../shared/utils/date';
 import type { ExportColumn, ExportFormat, ExportRequest } from '../../../shared/types/export';
 
 interface InventoryReceiving {
@@ -76,7 +77,7 @@ const formatCurrency = (value: string | null, currency?: string | null) => {
 
 const formatDate = (dateStr: string | null) => {
   if (!dateStr) return '-';
-  const date = new Date(dateStr);
+  const date = parseLocalDateString(dateStr);
   return date.toLocaleDateString('en-US', {
     year: 'numeric',
     month: 'short',

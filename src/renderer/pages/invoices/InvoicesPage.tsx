@@ -27,6 +27,7 @@ import {
   IconRefresh,
 } from '@tabler/icons-react';
 import { IpcChannel } from '../../../shared/types/ipc';
+import { parseLocalDateString } from '../../../shared/utils/date';
 import { PinVerificationModal } from '../../components/auth/PinVerificationModal';
 import { SafeEmployee } from '../../contexts/AuthContext';
 import { employeeDisplayName } from '../../utils/employeeName';
@@ -73,7 +74,7 @@ const formatCurrency = (value: string | null) => {
 
 // Format date
 const formatDate = (dateStr: string) => {
-  const date = new Date(dateStr);
+  const date = parseLocalDateString(dateStr);
   return date.toLocaleDateString('en-US', {
     year: 'numeric',
     month: 'short',

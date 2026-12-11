@@ -38,6 +38,7 @@ import { useDisclosure, useDebouncedCallback } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
 import { useNavigate } from 'react-router-dom';
 import { IpcChannel } from '../../../shared/types/ipc';
+import { formatLocalDateString } from '../../../shared/utils/date';
 import type {
   ImportParseResult,
   PostReceivalPayload,
@@ -523,7 +524,7 @@ export function GoodsReceivalPage({ onBack }: { onBack?: () => void } = {}) {
       header: {
         supplierId,
         supplier: selectedSupplier?.company ?? null,
-        receivingDate: receivingDate.toISOString().split('T')[0],
+        receivingDate: formatLocalDateString(receivingDate),
         reference: reference.trim().slice(0, REFERENCE_MAX) || null,
         notes: notes.trim() || null,
       },

@@ -17,6 +17,7 @@ import {
 import { useDebouncedCallback } from '@mantine/hooks';
 import { IconSearch, IconClock, IconArchive, IconEye, IconRefresh } from '@tabler/icons-react';
 import { IpcChannel } from '../../../shared/types/ipc';
+import { parseLocalDateString } from '../../../shared/utils/date';
 import { useContentNavigation } from '../../hooks/useContentNavigation';
 import { DataTable, Column, SortDirection } from '../../components/common/DataTable';
 import { DateRangeFilter, DateRangeValue } from '../../components/common/DateRangeFilter';
@@ -52,7 +53,7 @@ const formatCurrency = (value: string | null) => {
 };
 
 const formatDate = (dateStr: string) => {
-  const date = new Date(dateStr);
+  const date = parseLocalDateString(dateStr);
   return date.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
 };
 

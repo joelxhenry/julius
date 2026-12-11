@@ -3,6 +3,7 @@ import { eq, and, gte, lte, desc, asc, count, or, ilike, ne, gt, lt, sql } from 
 import * as schema from '../database/schema';
 import { BaseService } from './BaseService';
 import { PaginatedResult } from './types';
+import { formatLocalDateString } from '../../shared/utils/date';
 
 export interface ConvertToInvoiceResult {
   invoice: schema.Invoice;
@@ -205,7 +206,7 @@ export class QuotationService extends BaseService<
       .insert(schema.invoices)
       .values({
         invNumber,
-        invDate: new Date().toISOString().split('T')[0],
+        invDate: formatLocalDateString(new Date()),
         clientId: quotation.clientId,
         clientName: quotation.clientName,
         salespersonId: quotation.salespersonId,

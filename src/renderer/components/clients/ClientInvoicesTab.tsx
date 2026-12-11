@@ -6,6 +6,7 @@ import { DataTable, Column } from '../common/DataTable';
 import { DateRangeFilter, DateRangeValue, getLastNDaysRange } from '../common/DateRangeFilter';
 import { RecordPaymentModal } from '../invoices';
 import { IpcChannel } from '../../../shared/types/ipc';
+import { parseLocalDateString } from '../../../shared/utils/date';
 
 interface Invoice {
   id: number;
@@ -59,7 +60,7 @@ const formatCurrency = (value: string | null) => {
 };
 
 const formatDate = (dateStr: string) => {
-  const date = new Date(dateStr);
+  const date = parseLocalDateString(dateStr);
   return date.toLocaleDateString('en-US', {
     year: 'numeric',
     month: 'short',

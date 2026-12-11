@@ -3,6 +3,7 @@ import { eq, like, or, ilike, desc, count, and, sql, gte, lte, sum, isNotNull } 
 import * as schema from '../database/schema';
 import { BaseService } from './BaseService';
 import { PaginatedResult } from './types';
+import { escapeLikeWildcards } from './searchUtils';
 import crypto from 'crypto';
 
 const DEFAULT_PASSWORD = '0000';
@@ -91,7 +92,7 @@ export class EmployeeService extends BaseService<
     const conditions = [];
 
     if (search && search.trim()) {
-      const searchTerm = `%${search.trim()}%`;
+      const searchTerm = `%${escapeLikeWildcards(search.trim())}%`;
       conditions.push(
         or(
           ilike(schema.employees.firstName, searchTerm),
@@ -141,10 +142,13 @@ export class EmployeeService extends BaseService<
   }
 
   async findByCode(code: string): Promise<schema.Employee | null> {
+    // Exact (case-insensitive) match only: this backs the public Attendance
+    // page, so a bare ilike pattern would let wildcards like "%" or "_" sign
+    // in as whichever employee happens to sort first.
     const results = await this.db
       .select()
       .from(schema.employees)
-      .where(ilike(schema.employees.code, code.trim()))
+      .where(sql`lower(${schema.employees.code}) = lower(${code.trim()})`)
       .limit(1);
     return results[0] || null;
   }
@@ -173,15 +177,16 @@ export class EmployeeService extends BaseService<
   }
 
   async search(query: string): Promise<schema.Employee[]> {
+    const searchTerm = `%${escapeLikeWildcards(query)}%`;
     return this.db
       .select()
       .from(schema.employees)
       .where(
         or(
-          like(schema.employees.firstName, `%${query}%`),
-          like(schema.employees.lastName, `%${query}%`),
-          like(schema.employees.code, `%${query}%`),
-          like(schema.employees.username, `%${query}%`)
+          like(schema.employees.firstName, searchTerm),
+          like(schema.employees.lastName, searchTerm),
+          like(schema.employees.code, searchTerm),
+          like(schema.employees.username, searchTerm)
         )
       );
   }
@@ -203,7 +208,7 @@ export class EmployeeService extends BaseService<
     }
 
     if (query && query.trim()) {
-      const searchTerm = `%${query.trim()}%`;
+      const searchTerm = `%${escapeLikeWildcards(query.trim())}%`;
       conditions.push(
         or(
           ilike(schema.employees.firstName, searchTerm),

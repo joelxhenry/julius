@@ -47,3 +47,12 @@ export function buildForgivingSearchCondition(
 export function forgivingIncludes(value: string, query: string): boolean {
   return normalizeToken(value).includes(normalizeToken(query));
 }
+
+/**
+ * Escapes Postgres LIKE/ILIKE wildcards (`%`, `_`) and the escape character
+ * itself (`\`) so a raw user string can be embedded in a `%...%` pattern
+ * without matching every row (e.g. a bare `%` search).
+ */
+export function escapeLikeWildcards(value: string): string {
+  return value.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+}

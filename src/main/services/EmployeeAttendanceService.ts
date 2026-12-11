@@ -3,6 +3,7 @@ import { eq, and, gte, lte, desc, count, asc } from 'drizzle-orm';
 import * as schema from '../database/schema';
 import { BaseService } from './BaseService';
 import { PaginatedResult } from './types';
+import { formatLocalDateString } from '../../shared/utils/date';
 
 export interface AttendanceQueryParams {
   page?: number;
@@ -102,7 +103,7 @@ export class EmployeeAttendanceService extends BaseService<
 
   /** Returns the active (open) clock-in record for today, or null if not clocked in. */
   async findActiveClockIn(employeeId: number): Promise<schema.EmployeeAttendance | null> {
-    const today = new Date().toISOString().split('T')[0];
+    const today = formatLocalDateString(new Date());
     const results = await this.db
       .select()
       .from(schema.employeeAttendance)
@@ -126,7 +127,7 @@ export class EmployeeAttendanceService extends BaseService<
     if (active) {
       throw new Error('Employee is already clocked in');
     }
-    const today = new Date().toISOString().split('T')[0];
+    const today = formatLocalDateString(new Date());
     return this.create({
       employeeId,
       logDate: today,
@@ -143,7 +144,7 @@ export class EmployeeAttendanceService extends BaseService<
     if (!active) {
       return null;
     }
-    const today = new Date().toISOString().split('T')[0];
+    const today = formatLocalDateString(new Date());
     return this.create({
       employeeId,
       logDate: today,
@@ -185,7 +186,7 @@ export class EmployeeAttendanceService extends BaseService<
   }
 
   async recordClockIn(employeeId: number, time: number): Promise<schema.EmployeeAttendance> {
-    const today = new Date().toISOString().split('T')[0];
+    const today = formatLocalDateString(new Date());
     return this.create({
       employeeId,
       logDate: today,
@@ -196,7 +197,7 @@ export class EmployeeAttendanceService extends BaseService<
   }
 
   async recordClockOut(employeeId: number, time: number): Promise<schema.EmployeeAttendance> {
-    const today = new Date().toISOString().split('T')[0];
+    const today = formatLocalDateString(new Date());
     return this.create({
       employeeId,
       logDate: today,

@@ -1,6 +1,7 @@
 import { Paper, Group, Text } from '@mantine/core';
 import { IconUser, IconCalendar, IconFileText, IconTag, IconUserCheck, IconLock } from '@tabler/icons-react';
 import { RestrictedLink } from '../../permissions';
+import { parseLocalDateString } from '../../../shared/utils/date';
 
 interface Quotation {
   id: number;
@@ -28,7 +29,7 @@ interface QuotationDetailInfoBarProps {
 
 const formatDate = (dateStr: string | null) => {
   if (!dateStr) return '-';
-  const date = new Date(dateStr);
+  const date = parseLocalDateString(dateStr);
   return date.toLocaleDateString('en-US', {
     year: 'numeric',
     month: 'short',

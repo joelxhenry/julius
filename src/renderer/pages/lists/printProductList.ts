@@ -1,4 +1,5 @@
 import type { ProductListWithItems, ProductListStatus } from '../../../shared/types/productList';
+import { parseLocalDateString } from '../../../shared/utils/date';
 
 const STATUS_LABEL: Record<ProductListStatus, string> = {
   open: 'Open',
@@ -15,7 +16,11 @@ function escapeHtml(value: string): string {
 }
 
 function formatDate(value: string | Date): string {
-  return new Date(value).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+  return (typeof value === 'string' ? parseLocalDateString(value) : value).toLocaleDateString('en-US', {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  });
 }
 
 /**

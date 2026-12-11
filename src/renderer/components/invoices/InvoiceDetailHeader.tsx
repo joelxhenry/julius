@@ -18,6 +18,7 @@ import {
   IconDotsVertical,
   IconArchive,
 } from '@tabler/icons-react';
+import { parseLocalDateString } from '../../../shared/utils/date';
 
 interface Invoice {
   id: number;
@@ -67,7 +68,7 @@ const formatCurrency = (value: string | number | null) => {
 
 const formatDate = (dateStr: string | null) => {
   if (!dateStr) return '-';
-  const date = new Date(dateStr);
+  const date = parseLocalDateString(dateStr);
   return date.toLocaleDateString('en-US', {
     year: 'numeric',
     month: 'short',

@@ -3,6 +3,7 @@ import { eq, and, gte, lte, desc, count, or, ilike } from 'drizzle-orm';
 import * as schema from '../database/schema';
 import { BaseService } from './BaseService';
 import { PaginatedResult } from './types';
+import { formatLocalDateString } from '../../shared/utils/date';
 
 export type PaymentDocumentType = 'INVOICE' | 'CREDIT' | 'BILL';
 
@@ -240,7 +241,7 @@ export class PaymentService extends BaseService<
       amount,
       payerName,
       paymentDesc,
-      paymentDate: new Date().toISOString().split('T')[0],
+      paymentDate: formatLocalDateString(new Date()),
     });
   }
 
@@ -257,7 +258,7 @@ export class PaymentService extends BaseService<
       amount,
       payerName,
       paymentDesc,
-      paymentDate: new Date().toISOString().split('T')[0],
+      paymentDate: formatLocalDateString(new Date()),
     });
   }
 }

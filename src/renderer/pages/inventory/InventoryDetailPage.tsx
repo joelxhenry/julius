@@ -43,6 +43,7 @@ import { useTabParams } from '../../hooks/useTabParams';
 import { useContentNavigation } from '../../hooks/useContentNavigation';
 import { IpcChannel } from '../../../shared/types/ipc';
 import { formatVariantName } from '../../../shared/utils/variantName';
+import { formatLocalDateString } from '../../../shared/utils/date';
 import { useTabContext } from '../../contexts/TabContext';
 import { useNavigationMenu } from '../../contexts/NavigationMenuContext';
 import { useAuth } from '../../contexts/AuthContext';
@@ -526,7 +527,7 @@ export function InventoryDetailPage() {
           activity: 'ADJ',
           reference: values.reason || 'Manual adjustment',
           quantity: delta,
-          activityDate: new Date().toISOString().split('T')[0],
+          activityDate: formatLocalDateString(new Date()),
           createdByEmployeeId: user?.id ?? null,
           createdByName: user ? employeeDisplayName(user) : null,
         });

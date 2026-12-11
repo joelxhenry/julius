@@ -26,6 +26,7 @@ import {
   IconCreditCardRefund,
 } from '@tabler/icons-react';
 import { IpcChannel } from '../../../shared/types/ipc';
+import { formatLocalDateString, parseLocalDateString } from '../../../shared/utils/date';
 import { useAuth } from '../../contexts/AuthContext';
 import { useActionConfirm } from '../../permissions';
 import { useTaxRate } from '../../hooks';
@@ -215,9 +216,7 @@ export function ProcessReturnModal({
 
     setIsSubmitting(true);
     try {
-      const returnDateStr = returnDate
-        ? returnDate.toISOString().split('T')[0]
-        : new Date().toISOString().split('T')[0];
+      const returnDateStr = formatLocalDateString(returnDate ?? new Date());
 
       const selectedLineItems = lineItems.filter((item) => selectedItems.has(item.id));
 
@@ -429,7 +428,9 @@ export function ProcessReturnModal({
         <DateInput
           label="Return Date"
           value={returnDate}
-          onChange={setReturnDate}
+          onChange={(value) =>
+            setReturnDate(typeof value === 'string' ? parseLocalDateString(value) : value)
+          }
           maxDate={new Date()}
           size="sm"
           maw={240}

@@ -32,6 +32,7 @@ import { useTabParams } from '../../hooks/useTabParams';
 import { useContentNavigation } from '../../hooks/useContentNavigation';
 import { BackButton } from '../../components/common';
 import { IpcChannel } from '../../../shared/types/ipc';
+import { formatLocalDateString } from '../../../shared/utils/date';
 
 interface EmployeeFormValues {
   code: string;
@@ -193,7 +194,7 @@ export function EmployeeEditorPage() {
         address: values.address || null,
         phone: values.phone || null,
         emergencyContact: values.emergencyContact || null,
-        startDate: values.startDate ? values.startDate.toISOString().split('T')[0] : null,
+        startDate: values.startDate ? formatLocalDateString(values.startDate) : null,
         status: values.status,
         isSalesperson: values.isSalesperson,
         commission: values.commission?.toString() || null,

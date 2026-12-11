@@ -5,6 +5,7 @@ import { InvoiceStatus } from '../database/schema/invoices';
 import { BaseService } from './BaseService';
 import { PaginatedResult } from './types';
 import { STORE_CREDIT_METHOD_CODE } from '../../shared/constants/payments';
+import { formatLocalDateString } from '../../shared/utils/date';
 
 // The service db or an open transaction - both expose the same query builder,
 // so stock-mutation helpers can run against either.
@@ -370,7 +371,7 @@ export class InvoiceService extends BaseService<
   async findOverdueInvoices(creditTermsDays: number = 30): Promise<schema.Invoice[]> {
     const cutoffDate = new Date();
     cutoffDate.setDate(cutoffDate.getDate() - creditTermsDays);
-    const cutoffDateStr = cutoffDate.toISOString().split('T')[0];
+    const cutoffDateStr = formatLocalDateString(cutoffDate);
 
     return this.db
       .select()
@@ -595,7 +596,7 @@ export class InvoiceService extends BaseService<
       }
 
       // 6. Create payment records
-      const paymentDate = new Date().toISOString().split('T')[0];
+      const paymentDate = formatLocalDateString(new Date());
       const createdPayments: schema.Payment[] = [];
 
       // Store-credit entries are funded from the client's credit notes (FIFO,
@@ -962,7 +963,7 @@ export class InvoiceService extends BaseService<
           activity: 'ADJUSTMENT',
           reference: employeeId ? `STOCK-OVERRIDE:${employeeId}` : 'STOCK-OVERRIDE',
           quantity: delta,
-          activityDate: new Date().toISOString().split('T')[0],
+          activityDate: formatLocalDateString(new Date()),
         });
       }
 

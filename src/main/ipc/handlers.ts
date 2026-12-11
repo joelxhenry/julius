@@ -7,6 +7,26 @@ import { ConfigManager } from '../config/ConfigManager';
 import { MachineRole } from '../config/types';
 import { BackupService } from '../services/BackupService';
 import { BackupController } from '../controllers/BackupController';
+import { setSession, clearSession, hasPermission, getSession } from '../auth/sessionStore';
+
+/**
+ * Rejects a channel call when the signed-in session (set on
+ * AUTHENTICATE_EMPLOYEE, see the registration below) lacks the given
+ * permission. Mirrors the renderer's own permission gating so the same
+ * actions it hides or disables in the UI are also refused if called
+ * directly (e.g. from DevTools) - see EMP-01/MONEY-13/SYS-04a.
+ */
+function requirePermission<A extends any[], R>(
+  code: string,
+  handler: (...args: A) => R | Promise<R>
+): (...args: A) => Promise<R | { success: false; error: string }> {
+  return async (...args: A) => {
+    if (!hasPermission(code)) {
+      return { success: false, error: 'You do not have permission to perform this action.' };
+    }
+    return handler(...args);
+  };
+}
 
 // Track which handlers have been registered to avoid duplicates
 let configHandlersRegistered = false;
@@ -510,13 +530,30 @@ function registerDataHandlers() {
   ipcMain.handle(IpcChannel.GET_SALESPEOPLE, () => employeeController.getSalespeople());
   ipcMain.handle(IpcChannel.SEARCH_EMPLOYEES, (_, { query }: { query: string }) => employeeController.search(query));
   ipcMain.handle(IpcChannel.SEARCH_EMPLOYEES_FOR_SELECT, (_, { query, limit, activeOnly, requireUsername }: { query: string; limit?: number; activeOnly?: boolean; requireUsername?: boolean }) => employeeController.searchForSelect(query, limit, activeOnly, requireUsername));
-  ipcMain.handle(IpcChannel.CREATE_EMPLOYEE, (_, data: any) => employeeController.create(data));
-  ipcMain.handle(IpcChannel.UPDATE_EMPLOYEE, (_, { id, data }: any) => employeeController.update(id, data));
-  ipcMain.handle(IpcChannel.DELETE_EMPLOYEE, (_, { id }: { id: number }) => employeeController.delete(id));
+  ipcMain.handle(IpcChannel.CREATE_EMPLOYEE, requirePermission('CREATE_EMPLOYEE', (_, data: any) => employeeController.create(data)));
+  ipcMain.handle(IpcChannel.UPDATE_EMPLOYEE, requirePermission('EDIT_EMPLOYEE', (_, { id, data }: any) => employeeController.update(id, data)));
+  ipcMain.handle(IpcChannel.DELETE_EMPLOYEE, requirePermission('DEACTIVATE_EMPLOYEE', (_, { id }: { id: number }) => employeeController.delete(id)));
   ipcMain.handle(IpcChannel.GENERATE_EMPLOYEE_CODE, () => employeeController.generateNextCode());
-  ipcMain.handle(IpcChannel.AUTHENTICATE_EMPLOYEE, (_, { username, password }: { username: string; password: string }) => employeeController.authenticate(username, password));
-  ipcMain.handle(IpcChannel.UPDATE_EMPLOYEE_PASSWORD, (_, { id, newPassword }: { id: number; newPassword: string }) => employeeController.updatePassword(id, newPassword));
-  ipcMain.handle(IpcChannel.UPDATE_EMPLOYEE_PERMISSIONS, (_, { id, permissions }: { id: number; permissions: Record<string, any> }) => employeeController.updatePermissions(id, permissions));
+  ipcMain.handle(IpcChannel.AUTHENTICATE_EMPLOYEE, async (_, { username, password }: { username: string; password: string }) => {
+    const result = await employeeController.authenticate(username, password);
+    if (result.success && (result as any).data?.employee) {
+      const employee = (result as any).data.employee;
+      setSession({ employeeId: employee.id, permissions: employee.permissions || {} });
+    }
+    return result;
+  });
+  ipcMain.handle(IpcChannel.UPDATE_EMPLOYEE_PASSWORD, (_, { id, newPassword }: { id: number; newPassword: string }) => {
+    // Allowed for: changing your own password (Profile), resetting someone
+    // else's (Security Settings), or setting the initial password right
+    // after creating the account (the "Set a Login Password" modal).
+    const session = getSession();
+    const isSelf = session?.employeeId === id;
+    if (!isSelf && !hasPermission('RESET_EMPLOYEE_PASSWORD') && !hasPermission('CREATE_EMPLOYEE')) {
+      return Promise.resolve({ success: false, error: 'You do not have permission to perform this action.' });
+    }
+    return employeeController.updatePassword(id, newPassword);
+  });
+  ipcMain.handle(IpcChannel.UPDATE_EMPLOYEE_PERMISSIONS, requirePermission('MANAGE_PERMISSIONS', (_, { id, permissions }: { id: number; permissions: Record<string, any> }) => employeeController.updatePermissions(id, permissions)));
 
   // ===== EMPLOYEE ACTIVITY HANDLERS =====
   ipcMain.handle(IpcChannel.GET_EMPLOYEE_INVOICES, (_, { employeeId, ...params }: { employeeId: number; page?: number; pageSize?: number; startDate?: string; endDate?: string }) => employeeController.getEmployeeInvoices(employeeId, params));
@@ -546,11 +583,18 @@ function registerDataHandlers() {
   ipcMain.handle(IpcChannel.GET_DISTINCT_MODELS, (_, { search, limit }: { search?: string; limit?: number } = {}) =>
     inventoryController.getDistinctModels(search, limit));
   ipcMain.handle(IpcChannel.CREATE_INVENTORY, (_, data: any) => inventoryController.create(data));
-  ipcMain.handle(IpcChannel.UPDATE_INVENTORY, (_, { id, data }: any) => inventoryController.update(id, data));
+  ipcMain.handle(IpcChannel.UPDATE_INVENTORY, requirePermission('EDIT_INVENTORY', (_, { id, data }: any) => inventoryController.update(id, data)));
   ipcMain.handle(IpcChannel.DELETE_INVENTORY, (_, { id }: { id: number }) => inventoryController.delete(id));
   ipcMain.handle(IpcChannel.ACTIVATE_INVENTORY, (_, { id }: { id: number }) => inventoryController.activate(id));
   ipcMain.handle(IpcChannel.DEACTIVATE_INVENTORY, (_, { id }: { id: number }) => inventoryController.deactivate(id));
-  ipcMain.handle(IpcChannel.UPDATE_INVENTORY_STOCK, (_, { id, quantity }: { id: number; quantity: number }) => inventoryController.updateStock(id, quantity));
+  ipcMain.handle(IpcChannel.UPDATE_INVENTORY_STOCK, (_, { id, quantity }: { id: number; quantity: number }) => {
+    // Shared by Adjust Stock, Bulk Stock Update and Mass Update - any one
+    // of their permissions is enough to write a quantity through here.
+    if (!hasPermission('ADJUST_STOCK') && !hasPermission('BULK_STOCK_UPDATE') && !hasPermission('MASS_UPDATE_INVENTORY')) {
+      return Promise.resolve({ success: false, error: 'You do not have permission to perform this action.' });
+    }
+    return inventoryController.updateStock(id, quantity);
+  });
   ipcMain.handle(IpcChannel.GET_INVENTORY_VARIANTS, (_, { parentSku }: { parentSku: string }) => inventoryController.getVariants(parentSku));
   ipcMain.handle(IpcChannel.CHECK_HAS_VARIANTS, (_, { parentSku }: { parentSku: string }) => inventoryController.checkHasVariants(parentSku));
 
@@ -629,7 +673,7 @@ function registerDataHandlers() {
   ipcMain.handle(IpcChannel.GET_ADJACENT_INVOICES, (_, { id }: { id: number }) => invoiceController.getAdjacentInvoices(id));
   ipcMain.handle(IpcChannel.GET_ADJACENT_INVOICES_WITH_DATA, (_, { id }: { id: number }) => invoiceController.getAdjacentInvoicesWithData(id));
   ipcMain.handle(IpcChannel.CREATE_INVOICE, (_, data: any) => invoiceController.create(data));
-  ipcMain.handle(IpcChannel.UPDATE_INVOICE, (_, { id, data }: any) => invoiceController.update(id, data));
+  ipcMain.handle(IpcChannel.UPDATE_INVOICE, requirePermission('EDIT_INVOICE', (_, { id, data }: any) => invoiceController.update(id, data)));
   ipcMain.handle(IpcChannel.DELETE_INVOICE, (_, { id }: { id: number }) => invoiceController.delete(id));
   ipcMain.handle(IpcChannel.RECORD_INVOICE_PAYMENT, (_, { id, amount }: { id: number; amount: string }) => invoiceController.recordPayment(id, amount));
   ipcMain.handle(IpcChannel.ARCHIVE_INVOICE, (_, { id }: { id: number }) => invoiceController.archive(id));
@@ -674,10 +718,10 @@ function registerDataHandlers() {
 
   ipcMain.handle(
     IpcChannel.ADJUST_STOCK_BY_SKU,
-    async (
+    requirePermission('OVERRIDE_NEGATIVE_STOCK', async (
       _,
       { sku, quantity, employeeId }: { sku: string; quantity: number; employeeId?: number }
-    ) => invoiceController.adjustStockBySku(sku, quantity, employeeId)
+    ) => invoiceController.adjustStockBySku(sku, quantity, employeeId))
   );
 
   ipcMain.handle(
@@ -761,7 +805,10 @@ function registerDataHandlers() {
   ipcMain.handle(IpcChannel.RECORD_USER_LOGIN, (_, data: any) =>
     userSessionController.recordLogin({ ...data, machineId: new ConfigManager().getMachineIdentity().machineId })
   );
-  ipcMain.handle(IpcChannel.RECORD_USER_LOGOUT, (_, { id, reason }: { id: number; reason?: 'manual' | 'idle_timeout' }) => userSessionController.recordLogout(id, reason));
+  ipcMain.handle(IpcChannel.RECORD_USER_LOGOUT, (_, { id, reason }: { id: number; reason?: 'manual' | 'idle_timeout' }) => {
+    clearSession();
+    return userSessionController.recordLogout(id, reason);
+  });
   ipcMain.handle(IpcChannel.GET_USER_SESSIONS, (_, params: any = {}) => userSessionController.getPaginated(params));
 
   // ===== MACHINES DASHBOARD HANDLERS =====
@@ -779,10 +826,10 @@ function registerDataHandlers() {
   // ===== RBAC ROLE HANDLERS =====
   ipcMain.handle(IpcChannel.GET_ROLES, () => roleController.getAll());
   ipcMain.handle(IpcChannel.GET_ROLE, (_, { id }: { id: number }) => roleController.getById(id));
-  ipcMain.handle(IpcChannel.CREATE_ROLE, (_, data: any) => roleController.create(data));
-  ipcMain.handle(IpcChannel.UPDATE_ROLE, (_, { id, data }: any) => roleController.update(id, data));
-  ipcMain.handle(IpcChannel.DELETE_ROLE, (_, { id }: { id: number }) => roleController.delete(id));
-  ipcMain.handle(IpcChannel.ASSIGN_EMPLOYEE_ROLE, (_, { id, roleId }: { id: number; roleId: number | null }) => employeeController.assignRole(id, roleId));
+  ipcMain.handle(IpcChannel.CREATE_ROLE, requirePermission('MANAGE_ROLES', (_, data: any) => roleController.create(data)));
+  ipcMain.handle(IpcChannel.UPDATE_ROLE, requirePermission('MANAGE_ROLES', (_, { id, data }: any) => roleController.update(id, data)));
+  ipcMain.handle(IpcChannel.DELETE_ROLE, requirePermission('MANAGE_ROLES', (_, { id }: { id: number }) => roleController.delete(id)));
+  ipcMain.handle(IpcChannel.ASSIGN_EMPLOYEE_ROLE, requirePermission('MANAGE_PERMISSIONS', (_, { id, roleId }: { id: number; roleId: number | null }) => employeeController.assignRole(id, roleId)));
 
   // ===== CREDIT CHECK HANDLERS =====
   ipcMain.handle(IpcChannel.CHECK_CLIENT_CREDIT, async (_, { clientId }: { clientId: number }) => {
@@ -929,9 +976,9 @@ function registerDataHandlers() {
   // ===== BUSINESS EXPENSE HANDLERS =====
   ipcMain.handle(IpcChannel.GET_BUSINESS_EXPENSES, (_, params: any = {}) => businessExpenseController.getPaginated(params));
   ipcMain.handle(IpcChannel.GET_BUSINESS_EXPENSE, (_, { id }: { id: number }) => businessExpenseController.getById(id));
-  ipcMain.handle(IpcChannel.CREATE_BUSINESS_EXPENSE, (_, data: any) => businessExpenseController.create(data));
+  ipcMain.handle(IpcChannel.CREATE_BUSINESS_EXPENSE, requirePermission('CREATE_BUSINESS_EXPENSE', (_, data: any) => businessExpenseController.create(data)));
   ipcMain.handle(IpcChannel.UPDATE_BUSINESS_EXPENSE, (_, { id, data }: any) => businessExpenseController.update(id, data));
-  ipcMain.handle(IpcChannel.DELETE_BUSINESS_EXPENSE, (_, { id }: { id: number }) => businessExpenseController.delete(id));
+  ipcMain.handle(IpcChannel.DELETE_BUSINESS_EXPENSE, requirePermission('DELETE_BUSINESS_EXPENSE', (_, { id }: { id: number }) => businessExpenseController.delete(id)));
 
   // ===== PAYMENT HANDLERS =====
   ipcMain.handle(IpcChannel.GET_PAYMENTS, () => paymentController.getAll());
@@ -958,14 +1005,14 @@ function registerDataHandlers() {
     }
   });
 
-  ipcMain.handle(IpcChannel.VOID_PAYMENT, async (_, params: VoidPaymentParams) => {
+  ipcMain.handle(IpcChannel.VOID_PAYMENT, requirePermission('VOID_PAYMENT', async (_, params: VoidPaymentParams) => {
     try {
       const result = await paymentTransactionService.voidPayment(params);
       return { success: true, data: result };
     } catch (error) {
       return { success: false, error: reportError(error, 'Payment voiding failed') };
     }
-  });
+  }));
 
   ipcMain.handle(IpcChannel.PROCESS_INVOICE_REFUND, async (_, params: RefundInvoiceParams) => {
     try {

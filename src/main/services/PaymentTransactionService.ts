@@ -5,6 +5,7 @@ import { PaymentService } from './PaymentService';
 import { InvoiceService } from './InvoiceService';
 import { CreditNoteService } from './CreditNoteService';
 import { STORE_CREDIT_METHOD_CODE } from '../../shared/constants/payments';
+import { formatLocalDateString } from '../../shared/utils/date';
 
 export interface PaymentEntry {
   type: 'payment' | 'credit_note';
@@ -172,7 +173,7 @@ export class PaymentTransactionService {
       }
     }
 
-    const paymentDate = new Date().toISOString().split('T')[0];
+    const paymentDate = formatLocalDateString(new Date());
     const createdPayments: schema.Payment[] = [];
     const updatedCreditNotes: schema.CreditNote[] = [];
 
@@ -287,7 +288,7 @@ export class PaymentTransactionService {
       }
     }
 
-    const paymentDate = new Date().toISOString().split('T')[0];
+    const paymentDate = formatLocalDateString(new Date());
 
     // Create reversal payment (negative amount)
     const reversalPayment = await this.paymentService.create({
@@ -397,7 +398,7 @@ export class PaymentTransactionService {
       throw new Error(`Refund amount ($${refundAmount.toFixed(2)}) exceeds the amount paid ($${currentPaid.toFixed(2)})`);
     }
 
-    const paymentDate = new Date().toISOString().split('T')[0];
+    const paymentDate = formatLocalDateString(new Date());
 
     // Negative payment row so the refund nets against collected payments and
     // surfaces in the sales report. paymentDesc carries the human label (as the
@@ -466,7 +467,7 @@ export class PaymentTransactionService {
       throw new Error(`Refund amount ($${payoutAmount.toFixed(2)}) exceeds the remaining balance ($${remaining.toFixed(2)})`);
     }
 
-    const paymentDate = new Date().toISOString().split('T')[0];
+    const paymentDate = formatLocalDateString(new Date());
 
     // Positive CREDIT payment with no invoice link: a draw-down of the note's
     // balance paid out to the customer. paymentDesc carries the human label (as
@@ -572,7 +573,7 @@ export class PaymentTransactionService {
       return this.applyClientStoreCredit(clientId, targets, totalAmount, payerName, processedById);
     }
 
-    const paymentDate = new Date().toISOString().split('T')[0];
+    const paymentDate = formatLocalDateString(new Date());
     const allocations: BulkPaymentAllocation[] = [];
     const createdPayments: schema.Payment[] = [];
     let remaining = totalAmount;
@@ -645,7 +646,7 @@ export class PaymentTransactionService {
       );
     }
 
-    const paymentDate = new Date().toISOString().split('T')[0];
+    const paymentDate = formatLocalDateString(new Date());
     const allocations: BulkPaymentAllocation[] = [];
     const createdPayments: schema.Payment[] = [];
 

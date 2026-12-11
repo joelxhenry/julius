@@ -3,6 +3,7 @@ import { eq, and, desc, gte, lte, count, ilike, or, sql, isNull } from 'drizzle-
 import * as schema from '../database/schema';
 import { BaseService } from './BaseService';
 import { PaginatedResult } from './types';
+import { formatLocalDateString } from '../../shared/utils/date';
 
 // Sentinel value used to scope a transaction query to the base inventory item
 // only (variant_sku IS NULL), excluding its variants.
@@ -141,7 +142,7 @@ export class InventoryTransactionService extends BaseService<
       activity,
       quantity,
       reference: reference || null,
-      activityDate: new Date().toISOString().split('T')[0],
+      activityDate: formatLocalDateString(new Date()),
     });
   }
 }

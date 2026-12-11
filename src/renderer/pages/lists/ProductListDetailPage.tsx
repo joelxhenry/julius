@@ -37,6 +37,7 @@ import { usePermissions } from '../../permissions';
 import { productListsApi } from '../../hooks/useProductLists';
 import { printProductList } from './printProductList';
 import { IpcChannel } from '../../../shared/types/ipc';
+import { parseLocalDateString } from '../../../shared/utils/date';
 import type {
   ProductListStatus,
   ProductListItem,
@@ -50,7 +51,11 @@ const STATUS_META: Record<ProductListStatus, { label: string; color: string }> =
 };
 
 const formatDate = (value: string | Date) =>
-  new Date(value).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+  (typeof value === 'string' ? parseLocalDateString(value) : value).toLocaleDateString('en-US', {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  });
 
 export function ProductListDetailPage() {
   const { id } = useTabParams<{ id: string }>();

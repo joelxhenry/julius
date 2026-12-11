@@ -22,6 +22,7 @@ import {
 import { IconCash, IconAlertCircle, IconCheck, IconListCheck, IconBolt, IconReceipt } from '@tabler/icons-react';
 import { notifications } from '@mantine/notifications';
 import { IpcChannel } from '../../../shared/types/ipc';
+import { parseLocalDateString } from '../../../shared/utils/date';
 import { STORE_CREDIT_METHOD_CODE, isStoreCreditMethod } from '../../../shared/constants/payments';
 import { useAuth } from '../../contexts/AuthContext';
 import { useActionConfirm } from '../../permissions';
@@ -67,7 +68,7 @@ const formatCurrency = (value: number | string) => {
 };
 
 const formatDate = (dateStr: string) =>
-  new Date(dateStr).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+  parseLocalDateString(dateStr).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
 
 /**
  * Client-level payment of outstanding balances. Two modes:

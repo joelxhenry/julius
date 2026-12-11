@@ -30,6 +30,7 @@ import { useDisclosure } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
 import { useNavigate } from 'react-router-dom';
 import { IpcChannel } from '../../../shared/types/ipc';
+import { formatLocalDateString } from '../../../shared/utils/date';
 import { useAuth } from '../../contexts/AuthContext';
 import { employeeDisplayName } from '../../utils/employeeName';
 import { InventorySelect } from '../../components/selects/InventorySelect';
@@ -210,7 +211,7 @@ export function BulkStockUpdatePage({ onBack }: { onBack?: () => void } = {}) {
 
     const results: Record<string, { ok: boolean; error?: string; newQty?: number }> = {};
     const summaryOutcomes: RowOutcome[] = [];
-    const today = new Date().toISOString().split('T')[0];
+    const today = formatLocalDateString(new Date());
 
     for (const row of readyRows) {
       const newQty = computeNewQty(row);

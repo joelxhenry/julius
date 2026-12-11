@@ -42,6 +42,8 @@ interface PaymentEntryModalProps {
   onSubmit: (entries: PaymentEntry[]) => void;
   invoiceTotal: number;
   clientId: number | null;
+  /** True while the parent's onSubmit is still in flight; disables Record Payment so a slow save can't be double-clicked into creating two invoices. */
+  submitting?: boolean;
 }
 
 const formatCurrency = (value: number) =>
@@ -53,6 +55,7 @@ export function PaymentEntryModal({
   onSubmit,
   invoiceTotal,
   clientId,
+  submitting = false,
 }: PaymentEntryModalProps) {
   // Saved clients default to $0 (payment is often collected later); walk-in
   // sales with no client on record default to the full balance due now.
@@ -220,6 +223,7 @@ export function PaymentEntryModal({
   }, [invoiceTotal]);
 
   const handleSubmit = useCallback(() => {
+    if (submitting) return;
     setError(null);
 
     // Validation
@@ -280,7 +284,7 @@ export function PaymentEntryModal({
     }));
 
     onSubmit(entriesToSubmit);
-  }, [paymentEntries, invoiceTotal, onSubmit, entryIsStoreCredit, clientId, availableStoreCredit]);
+  }, [submitting, paymentEntries, invoiceTotal, onSubmit, entryIsStoreCredit, clientId, availableStoreCredit]);
 
   // Store credit is only offered when the client actually has credit to draw from.
   const paymentMethodOptions = paymentMethods
@@ -483,10 +487,10 @@ export function PaymentEntryModal({
             Pay Full Balance
           </Button>
           <Group gap="sm">
-            <Button variant="subtle" onClick={onClose}>
+            <Button variant="subtle" onClick={onClose} disabled={submitting}>
               Cancel
             </Button>
-            <Button leftSection={<IconCash size={16} />} onClick={handleSubmit}>
+            <Button leftSection={<IconCash size={16} />} onClick={handleSubmit} loading={submitting} disabled={submitting}>
               Record Payment
             </Button>
           </Group>

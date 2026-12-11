@@ -1,4 +1,5 @@
 import { CompanyInfo, PrintLineItem } from './types';
+import { parseLocalDateString } from '../../../shared/utils/date';
 
 export function getBaseStyles(): string {
   return `
@@ -135,7 +136,7 @@ export function formatCurrency(value: string | number, symbol: string): string {
 
 export function formatDate(dateStr: string | null): string {
   if (!dateStr) return '-';
-  const date = new Date(dateStr);
+  const date = parseLocalDateString(dateStr);
   if (isNaN(date.getTime())) return dateStr;
   return date.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
 }

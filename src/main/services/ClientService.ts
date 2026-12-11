@@ -3,11 +3,14 @@ import { eq, like, or, ilike, desc, count, and } from 'drizzle-orm';
 import * as schema from '../database/schema';
 import { BaseService } from './BaseService';
 import { PaginatedResult } from './types';
+import { escapeLikeWildcards } from './searchUtils';
 
 export interface ClientQueryParams {
   page?: number;
   pageSize?: number;
   search?: string;
+  badCreditOnly?: boolean;
+  taxableOnly?: boolean;
 }
 
 export class ClientService extends BaseService<
@@ -20,13 +23,13 @@ export class ClientService extends BaseService<
   }
 
   async findPaginated(params: ClientQueryParams = {}): Promise<PaginatedResult<schema.Client>> {
-    const { page = 1, pageSize = 50, search } = params;
+    const { page = 1, pageSize = 50, search, badCreditOnly, taxableOnly } = params;
     const offset = (page - 1) * pageSize;
 
     const conditions = [];
 
     if (search && search.trim()) {
-      const searchTerm = `%${search.trim()}%`;
+      const searchTerm = `%${escapeLikeWildcards(search.trim())}%`;
       conditions.push(
         or(
           ilike(schema.clients.clientName, searchTerm),
@@ -35,6 +38,14 @@ export class ClientService extends BaseService<
           ilike(schema.clients.contact, searchTerm)
         )
       );
+    }
+
+    if (badCreditOnly) {
+      conditions.push(eq(schema.clients.isBadCredit, true));
+    }
+
+    if (taxableOnly) {
+      conditions.push(eq(schema.clients.isTaxable, true));
     }
 
     const whereCondition = conditions.length > 0 ? and(...conditions) : undefined;
