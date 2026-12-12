@@ -88,7 +88,6 @@ const createWindow = async () => {
     }
     return { action: 'allow' };
   });
-  initAutoUpdater(mainWindow);
 
   // Start the automatic backup scheduler (no-op unless Drive is connected and
   // auto-backup is enabled). Points at whichever window is current.

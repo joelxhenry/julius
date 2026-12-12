@@ -47,8 +47,11 @@ export function FloatingAlerts({ creditCheck, inventoryWarnings }: FloatingAlert
   return (
     <Box
       style={{
+        // Anchored under the header rather than bottom-right so it never
+        // overlaps the line-items table's Amount column on short/narrow
+        // windows (GAP-22).
         position: 'fixed',
-        bottom: 20,
+        top: 80,
         right: 20,
         zIndex: 100,
         maxWidth: 400,
