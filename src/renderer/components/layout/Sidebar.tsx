@@ -22,6 +22,7 @@ import {
 } from "@tabler/icons-react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { usePermissions } from "../../permissions";
+import { useAuth } from "../../contexts/AuthContext";
 
 interface NavItem {
   label: string;
@@ -116,11 +117,16 @@ export function Sidebar({ onNavigate, bind }: SidebarProps) {
   const navigate = useNavigate();
   const location = useLocation();
   const { canAccessPath } = usePermissions();
+  const { isSessionValid } = useAuth();
 
-  // Hide entry points the user can't open rather than letting them click into a block.
-  const visibleMain = mainNavItems.filter((item) => canAccessPath(item.path));
-  const visibleBusiness = businessNavItems.filter((item) => canAccessPath(item.path));
-  const visibleAdmin = adminNavItems.filter((item) => canAccessPath(item.path));
+  // Hide entry points a logged-in user can't open rather than letting them
+  // click into a block (EMP-08). With no active session there's no "can't"
+  // to know yet, so show everything - clicking a protected item prompts for
+  // sign-in the same way a keyboard shortcut or the landing page would.
+  const canShow = (path: string) => !isSessionValid || canAccessPath(path);
+  const visibleMain = mainNavItems.filter((item) => canShow(item.path));
+  const visibleBusiness = businessNavItems.filter((item) => canShow(item.path));
+  const visibleAdmin = adminNavItems.filter((item) => canShow(item.path));
 
   const handleNavClick = (path: string, event?: React.MouseEvent) => {
     if (onNavigate) {

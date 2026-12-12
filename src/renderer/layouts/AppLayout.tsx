@@ -120,11 +120,14 @@ function AppLayoutContent() {
   }, [location.pathname, isSessionValid, isAuthLoading, routeAccessDenied, requirePinFor, navigate]);
 
   // Register global navigation shortcuts with PIN verification.
-  // Skip shortcuts for features the user can't access so the hidden page's
-  // shortcut is a no-op rather than triggering an "Access Denied" block.
+  // Skip shortcuts for features a logged-in user can't access so the hidden
+  // page's shortcut is a no-op rather than triggering an "Access Denied"
+  // block. With no active session there's no known permission set yet, so
+  // register everything - navigateTo already prompts for PIN in that case.
   useEffect(() => {
     const shortcuts: KeyboardShortcut[] = navigationShortcuts
       .filter((item) => {
+        if (!isSessionValid) return true;
         const permission = getRoutePermission(item.path);
         return !permission || hasPermission(permission);
       })
@@ -140,7 +143,7 @@ function AppLayoutContent() {
     return () => {
       unregisterShortcuts('navigation');
     };
-  }, [navigateTo, hasPermission, registerShortcuts, unregisterShortcuts]);
+  }, [navigateTo, hasPermission, isSessionValid, registerShortcuts, unregisterShortcuts]);
 
   // Register tray keyboard shortcut (Q-B9: Shift+2 / @)
   useEffect(() => {

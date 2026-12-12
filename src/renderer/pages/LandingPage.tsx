@@ -13,6 +13,7 @@ import { PinVerificationModal } from '../components/auth/PinVerificationModal';
 import { useProtectedTabNavigation } from '../hooks/useProtectedTabNavigation';
 import { getRouteDescription, getRoutePermission } from '../router/permissions';
 import { usePermissions } from '../permissions';
+import { useAuth } from '../contexts/AuthContext';
 
 const actionItems = [
   {
@@ -91,16 +92,21 @@ export function LandingPage() {
     handlePinModalClose,
   } = useProtectedTabNavigation();
   const { can } = usePermissions();
+  const { isSessionValid } = useAuth();
 
   // Only show quick actions the current user can actually open - clicking
   // through to a PIN prompt for every hidden feature just to find out it's
-  // off-limits is confusing, not a real safeguard (EMP-08).
+  // off-limits is confusing, not a real safeguard (EMP-08). That only holds
+  // once someone is actually signed in with a known permission set; with no
+  // active session there's nothing to know yet, so show every action and let
+  // navigateTo's existing PIN prompt gate the protected ones.
   const visibleActionItems = actionItems.filter((item) => {
+    if (!isSessionValid) return true;
     const permission = getRoutePermission(item.path);
     return !permission || can(permission);
   });
   const dashboardPermission = getRoutePermission(dashboardItem.path);
-  const canViewDashboard = !dashboardPermission || can(dashboardPermission);
+  const canViewDashboard = !isSessionValid || !dashboardPermission || can(dashboardPermission);
 
   return (
     <>
