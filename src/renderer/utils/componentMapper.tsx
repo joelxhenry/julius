@@ -26,9 +26,11 @@ import { RolesPage, RoleEditorPage } from '../pages/roles';
 import { ProductListsPage, ProductListDetailPage } from '../pages/lists';
 /**
  * Maps a route path to its corresponding React component
- * Used by the tab system to create components for tabbed routes
+ * Used by the tab system to create components for tabbed routes. Returns
+ * null for unrecognized paths so the tab system can treat them as
+ * non-tabbed (SYS-21) and let the router's own 404 route render instead.
  */
-export function getComponentForPath(path: string): React.ReactNode {
+export function getComponentForPath(path: string): React.ReactNode | null {
   // Remove leading slash for consistency
   const cleanPath = path.startsWith('/') ? path.substring(1) : path;
 
@@ -127,6 +129,6 @@ export function getComponentForPath(path: string): React.ReactNode {
   if (cleanPath === 'roles/new') return <RoleEditorPage />;
   if (cleanPath.match(/^roles\/\d+$/)) return <RoleEditorPage />;
 
-  // Default fallback
-  return <div>Page not found: {path}</div>;
+  // Unrecognized path - not a tabbed route.
+  return null;
 }

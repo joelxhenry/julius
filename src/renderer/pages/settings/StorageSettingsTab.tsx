@@ -54,7 +54,7 @@ export function StorageSettingsTab() {
     },
     validate: {
       lanPath: (value, values) => {
-        if (values.type === 'lan' && (!value || value.trim() === '')) {
+        if (values.type === 'lan' && (typeof value !== 'string' || value.trim() === '')) {
           return 'Network path is required for LAN storage';
         }
         return null;

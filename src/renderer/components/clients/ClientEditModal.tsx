@@ -28,7 +28,7 @@ import {
 } from "@tabler/icons-react";
 import { IpcChannel } from "../../../shared/types/ipc";
 
-interface Client {
+export interface Client {
   id: number;
   clNumber: string | null;
   clientName: string;
@@ -94,8 +94,14 @@ export function ClientEditModal({
       isWholesale: false,
     },
     validate: {
-      clientName: (value) => (!value ? "Client name is required" : null),
-      creditLimit: (value) => (value < 0 ? "Cannot be negative" : null),
+      clientName: (value) =>
+        !value.trim()
+          ? "Client name is required"
+          : value.length > 100
+            ? "Client name must be 100 characters or fewer"
+            : null,
+      creditLimit: (value) =>
+        value < 0 ? "Cannot be negative" : value > 9999999999999.99 ? "Credit limit is too large" : null,
       creditTerms: (value) =>
         value != null && (value < 0 || !Number.isInteger(value))
           ? "Enter a whole number of days"
@@ -135,7 +141,7 @@ export function ClientEditModal({
     try {
       const data = {
         clNumber: values.clNumber || null,
-        clientName: values.clientName,
+        clientName: values.clientName.trim(),
         contact: values.contact || null,
         phone: values.phone || null,
         address1: values.address1 || null,
@@ -221,6 +227,7 @@ export function ClientEditModal({
                   label="Client Name"
                   placeholder="Enter client name"
                   required
+                  maxLength={100}
                   {...form.getInputProps("clientName")}
                 />
 
@@ -291,6 +298,7 @@ export function ClientEditModal({
                     placeholder="0.00"
                     prefix="$"
                     min={0}
+                    max={9999999999999.99}
                     decimalScale={2}
                     fixedDecimalScale
                     thousandSeparator=","

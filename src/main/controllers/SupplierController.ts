@@ -69,7 +69,10 @@ export class SupplierController extends BaseController<SupplierService> {
 
   async create(data: schema.InsertSupplier) {
     try {
-      const supplier = await this.service.create(data);
+      if (!data.company?.trim()) {
+        return { success: false, error: 'Company name is required' };
+      }
+      const supplier = await this.service.create({ ...data, company: data.company.trim() });
       return this.wrapSuccess(supplier);
     } catch (error) {
       return this.handleError(error);
@@ -78,7 +81,11 @@ export class SupplierController extends BaseController<SupplierService> {
 
   async update(id: number, data: Partial<schema.InsertSupplier>) {
     try {
-      const supplier = await this.service.update(id, data);
+      if (data.company !== undefined && !data.company?.trim()) {
+        return { success: false, error: 'Company name is required' };
+      }
+      const trimmed = data.company !== undefined ? { ...data, company: data.company.trim() } : data;
+      const supplier = await this.service.update(id, trimmed);
       if (!supplier) {
         return { success: false, error: 'Supplier not found' };
       }

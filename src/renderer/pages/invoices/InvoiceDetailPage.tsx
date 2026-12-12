@@ -304,6 +304,12 @@ export function InvoiceDetailPage() {
               color: 'green',
             });
             go('/invoices');
+          } else {
+            notifications.show({
+              title: 'Error',
+              message: result.error || 'Failed to archive invoice',
+              color: 'red',
+            });
           }
         } catch (error) {
           notifications.show({

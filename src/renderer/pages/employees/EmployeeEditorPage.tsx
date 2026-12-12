@@ -96,8 +96,8 @@ export function EmployeeEditorPage() {
     },
     validate: {
       code: (value) => (!value ? 'Employee code is required' : null),
-      firstName: (value) => (!value ? 'First name is required' : null),
-      lastName: (value) => (!value ? 'Last name is required' : null),
+      firstName: (value) => (!value.trim() ? 'First name is required' : null),
+      lastName: (value) => (!value.trim() ? 'Last name is required' : null),
     },
   });
 
@@ -187,8 +187,8 @@ export function EmployeeEditorPage() {
     try {
       const data = {
         code: values.code,
-        firstName: values.firstName || null,
-        lastName: values.lastName || null,
+        firstName: values.firstName.trim() || null,
+        lastName: values.lastName.trim() || null,
         title: values.title || null,
         department: values.department || null,
         address: values.address || null,
@@ -310,12 +310,14 @@ export function EmployeeEditorPage() {
                   label="First Name"
                   placeholder="Enter first name"
                   required
+                  maxLength={50}
                   {...form.getInputProps('firstName')}
                 />
                 <TextInput
                   label="Last Name"
                   placeholder="Enter last name"
                   required
+                  maxLength={50}
                   {...form.getInputProps('lastName')}
                 />
               </Group>
@@ -324,6 +326,7 @@ export function EmployeeEditorPage() {
                 <TextInput
                   label="Username"
                   placeholder="Enter username for login"
+                  maxLength={50}
                   {...form.getInputProps('username')}
                 />
                 <DateInput
@@ -349,11 +352,13 @@ export function EmployeeEditorPage() {
                 <TextInput
                   label="Title"
                   placeholder="e.g., Sales Representative"
+                  maxLength={50}
                   {...form.getInputProps('title')}
                 />
                 <TextInput
                   label="Department"
                   placeholder="e.g., Sales"
+                  maxLength={50}
                   {...form.getInputProps('department')}
                 />
               </Group>

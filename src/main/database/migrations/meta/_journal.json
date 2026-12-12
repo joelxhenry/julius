@@ -246,6 +246,20 @@
       "when": 1795321681357,
       "tag": "0034_early_jocasta",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1797007982958,
+      "tag": "0035_dashing_patch",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797030755827,
+      "tag": "0036_volatile_firelord",
+      "breakpoints": true
     }
   ]
 }

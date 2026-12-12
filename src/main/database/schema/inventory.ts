@@ -11,6 +11,10 @@ export const inventory = pgTable('inventory', {
   // archived item's sku (see removeOrArchive) to free the original number for
   // reuse, which relies on every FK below being ON UPDATE CASCADE.
   sku: varchar('sku', { length: 50 }).notNull().unique(),
+  // The sku this item had before it was archived (see archiveAndFreeSku),
+  // so Reactivate can restore it if that number hasn't since been reused by
+  // a different part. Null for items that have never been archived.
+  archivedFromSku: varchar('archived_from_sku', { length: 50 }),
   location: varchar('location', { length: 20 }),
   description1: varchar('description1', { length: 200 }),
   description2: varchar('description2', { length: 200 }),

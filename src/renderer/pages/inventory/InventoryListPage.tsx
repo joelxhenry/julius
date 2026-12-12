@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Stack,
   Title,
@@ -10,8 +10,6 @@ import {
   ActionIcon,
   Text,
   NumberFormatter,
-  Loader,
-  Center,
   SegmentedControl,
 } from '@mantine/core';
 import {
@@ -67,11 +65,10 @@ interface PaginatedResult {
 export function InventoryListPage() {
   const [newPartOpened, { open: openNewPart, close: closeNewPart }] = useDisclosure(false);
   const [loading, setLoading] = useState(() => !wasPersisted('inventory:inventory'));
-  const [loadingMore, setLoadingMore] = useState(false);
   const [inventory, setInventory] = useListState<Inventory[]>('inventory:inventory', []);
   const [total, setTotal] = useListState('inventory:total', 0);
   const [page, setPage] = useListState('inventory:page', 1);
-  const [hasMore, setHasMore] = useListState('inventory:hasMore', true);
+  const [totalPages, setTotalPages] = useListState('inventory:totalPages', 1);
   const [search, setSearch] = useListState('inventory:search', '');
   const [categoryFilter, setCategoryFilter] = useListState('inventory:categoryFilter', '');
   const [modelFilter, setModelFilter] = useListState('inventory:modelFilter', '');
@@ -88,15 +85,11 @@ export function InventoryListPage() {
 
   const pageSize = 30;
 
-  // Fetches a single page of results. When `append` is true, the results are
-  // added to the existing list (infinite scroll); otherwise they replace it.
+  // Fetches a single page of results, replacing the currently-shown page
+  // (numbered pagination rather than unbounded infinite scroll - GAP-17).
   const fetchPage = useCallback(
-    async (pageNum: number, append: boolean) => {
-      if (append) {
-        setLoadingMore(true);
-      } else {
-        setLoading(true);
-      }
+    async (pageNum: number) => {
+      setLoading(true);
       try {
         const result = await window.electron.invoke(IpcChannel.GET_INVENTORY_PAGINATED, {
           page: pageNum,
@@ -110,11 +103,9 @@ export function InventoryListPage() {
 
         if (result.success && result.data) {
           const paginatedResult = result.data as PaginatedResult;
-          setInventory((prev) =>
-            append ? [...prev, ...paginatedResult.data] : paginatedResult.data
-          );
+          setInventory(paginatedResult.data);
           setTotal(paginatedResult.total);
-          setHasMore(pageNum < paginatedResult.totalPages);
+          setTotalPages(paginatedResult.totalPages);
           setPage(pageNum);
         } else if (!result.success) {
           console.error('Inventory fetch failed:', result.error);
@@ -122,45 +113,22 @@ export function InventoryListPage() {
       } catch (error) {
         console.error('Failed to fetch inventory:', error);
       } finally {
-        if (append) {
-          setLoadingMore(false);
-        } else {
-          setLoading(false);
-        }
+        setLoading(false);
       }
     },
-    [pageSize, debouncedSearch, debouncedCategory, debouncedModel, statusFilter, setInventory, setTotal, setHasMore, setPage]
+    [pageSize, debouncedSearch, debouncedCategory, debouncedModel, statusFilter, setInventory, setTotal, setTotalPages, setPage]
   );
 
   // Reload from page 1 whenever the search/filters change
   useEffect(() => {
     if (skipInitialFetch()) return;
-    fetchPage(1, false);
+    fetchPage(1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [debouncedSearch, debouncedCategory, debouncedModel, statusFilter, skipInitialFetch]);
 
-  const loadMore = useCallback(() => {
-    if (loading || loadingMore || !hasMore) return;
-    fetchPage(page + 1, true);
-  }, [loading, loadingMore, hasMore, page, fetchPage]);
-
-  // Infinite scroll: observe a sentinel element below the table and load the
-  // next page once it scrolls into view, instead of numbered pagination.
-  const sentinelRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = sentinelRef.current;
-    if (!el) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries[0].isIntersecting) {
-          loadMore();
-        }
-      },
-      { rootMargin: '300px' }
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [loadMore]);
+  const handlePageChange = useCallback((newPage: number) => {
+    fetchPage(newPage);
+  }, [fetchPage]);
 
   // Load distinct categories/models for autocomplete suggestions
   useEffect(() => {
@@ -350,7 +318,7 @@ export function InventoryListPage() {
                 { label: 'Archived', value: 'archived' },
               ]}
             />
-            <ActionIcon variant="subtle" onClick={() => fetchPage(1, false)} title="Refresh">
+            <ActionIcon variant="subtle" onClick={() => fetchPage(page)} title="Refresh">
               <IconRefresh size={18} />
             </ActionIcon>
           </Group>
@@ -370,28 +338,17 @@ export function InventoryListPage() {
             emptyMessage="No inventory items found"
             skeletonRows={5}
             minWidth={1000}
+            page={page}
+            totalPages={totalPages}
+            onPageChange={handlePageChange}
           />
-
-          {/* Infinite scroll sentinel */}
-          {!loading && hasMore && (
-            <Center ref={sentinelRef} py="md">
-              {loadingMore && <Loader size="sm" />}
-            </Center>
-          )}
-          {!loading && !hasMore && inventory.length > 0 && (
-            <Center py="md">
-              <Text size="xs" c="dimmed">
-                All {total} items loaded
-              </Text>
-            </Center>
-          )}
         </Stack>
       </Paper>
 
       <NewPartModal
         opened={newPartOpened}
         onClose={closeNewPart}
-        onCreated={() => fetchPage(1, false)}
+        onCreated={() => fetchPage(1)}
       />
     </Stack>
   );

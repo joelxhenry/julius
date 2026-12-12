@@ -290,7 +290,7 @@ export function StockOverrideModal({ opened, onClose, shortItems, onApproved }: 
           </Alert>
         ) : (
           <Stack gap="xs">
-            <Text size="sm" fw={500}>
+            <Text size="sm" fw={500} component="div">
               <Group gap={6} align="center">
                 <ThemeIcon color="orange" size={18} radius="xl" variant="light">
                   <IconShieldCheck size={12} />

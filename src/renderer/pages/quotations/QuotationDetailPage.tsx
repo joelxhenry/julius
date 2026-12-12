@@ -358,6 +358,7 @@ export function QuotationDetailPage() {
     if (quotation?.clientId && !creditOverrideRef.current) {
       const creditResult = await window.electron.invoke(IpcChannel.CHECK_CLIENT_CREDIT, {
         clientId: quotation.clientId,
+        pendingAmount: parseFloat(quotation.total || '0'),
       });
       if (creditResult.success && creditResult.data?.requiresAdminOverride) {
         setCreditCheck(creditResult.data);
@@ -570,6 +571,12 @@ export function QuotationDetailPage() {
               color: 'green',
             });
             go('/quotations');
+          } else {
+            notifications.show({
+              title: 'Error',
+              message: result.error || 'Failed to archive quotation',
+              color: 'red',
+            });
           }
         } catch (error) {
           notifications.show({
@@ -607,6 +614,12 @@ export function QuotationDetailPage() {
             cache.set(quotation.id, { ...cached, quotation: updatedResult.data });
           }
         }
+      } else {
+        notifications.show({
+          title: 'Error',
+          message: result.error || 'Failed to expire quotation',
+          color: 'red',
+        });
       }
     } catch (error) {
       notifications.show({

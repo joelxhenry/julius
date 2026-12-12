@@ -114,7 +114,7 @@ export function TabProvider({
   getComponentForPath,
 }: {
   children: React.ReactNode;
-  getComponentForPath: (path: string) => React.ReactNode;
+  getComponentForPath: (path: string) => React.ReactNode | null;
 }) {
   const [tabs, setTabs] = useState<Tab[]>([]);
   const [activeTabId, setActiveTabId] = useState<string | null>(null);
@@ -175,10 +175,12 @@ export function TabProvider({
     [tabs]
   );
 
-  // Check if path should be tabbed
+  // Check if path should be tabbed. Unrecognized routes (getComponentForPath
+  // returns null) are never tabbed, so an unknown URL renders the router's
+  // own 404 page via Outlet instead of opening a stray tab (SYS-21).
   const isTabbed = useCallback((path: string): boolean => {
-    return !isExcludedRoute(path);
-  }, []);
+    return !isExcludedRoute(path) && getComponentForPath(path) !== null;
+  }, [getComponentForPath]);
 
   // Check if we can open more tabs
   const canOpenMoreTabs = useCallback((): boolean => {
@@ -354,33 +356,53 @@ export function TabProvider({
         return;
       }
 
-      // Generate new component for the path
-      const component = getComponentForPath(path);
-      const title = generateTitleFromPath(path);
+      const doReplace = () => {
+        // Generate new component for the path
+        const component = getComponentForPath(path);
+        const title = generateTitleFromPath(path);
 
-      // Update the current tab with new path and component, recording the
-      // path we're leaving so goBack() can return to it later.
-      setTabs((prev) =>
-        prev.map((tab) =>
-          tab.id === activeTabId
-            ? {
-                ...tab,
-                history: tab.path === path ? tab.history : [...tab.history, tab.path],
-                path,
-                component,
-                title,
-                lastAccessedAt: Date.now(),
-              }
-            : tab
-        )
-      );
+        // Update the current tab with new path and component, recording the
+        // path we're leaving so goBack() can return to it later.
+        setTabs((prev) =>
+          prev.map((tab) =>
+            tab.id === activeTabId
+              ? {
+                  ...tab,
+                  history: tab.path === path ? tab.history : [...tab.history, tab.path],
+                  path,
+                  component,
+                  title,
+                  hasUnsavedChanges: false,
+                  lastAccessedAt: Date.now(),
+                }
+              : tab
+          )
+        );
 
-      // Update URL without triggering new tab creation
-      // Use location state to reliably indicate this is a tab replace operation
-      skipNextLocationChange.current = true;
-      navigate(path, { replace: true, state: { tabReplace: true, ...state } });
+        // Update URL without triggering new tab creation
+        // Use location state to reliably indicate this is a tab replace operation
+        skipNextLocationChange.current = true;
+        navigate(path, { replace: true, state: { tabReplace: true, ...state } });
+      };
+
+      // Same unsaved-changes gate as closeTab - navigating away from a dirty
+      // form via a sidebar link replaces the tab in place, so without this the
+      // draft is lost silently (GAP-11).
+      const currentTab = tabs.find((t) => t.id === activeTabId);
+      if (currentTab?.hasUnsavedChanges) {
+        modals.openConfirmModal({
+          title: 'Unsaved Changes',
+          children: `Tab "${currentTab.title}" has unsaved changes. Leave anyway?`,
+          labels: { confirm: 'Leave', cancel: 'Cancel' },
+          confirmProps: { color: 'red' },
+          onConfirm: doReplace,
+        });
+        return;
+      }
+
+      doReplace();
     },
-    [activeTabId, navigate, openTab]
+    [activeTabId, navigate, openTab, tabs]
   );
 
   // Go back to the previously visited page within the active tab, popping
@@ -446,23 +468,15 @@ export function TabProvider({
     [tabs, switchToTab]
   );
 
-  // Set max tabs
+  // Set max tabs. Persists only - the caller (InterfaceSettingsTab) shows its
+  // own consolidated "Settings Saved" toast once all interface settings are
+  // saved, so this does not show a second one (SYS-15).
   const setMaxTabs = useCallback((max: number) => {
     setMaxTabsState(max);
     try {
       localStorage.setItem(TAB_SETTINGS_KEY, JSON.stringify({ maxTabs: max }));
-      notifications.show({
-        title: 'Settings Saved',
-        message: 'Interface settings updated successfully.',
-        color: 'green',
-      });
     } catch (error) {
       console.error('Failed to save tab settings:', error);
-      notifications.show({
-        title: 'Error',
-        message: 'Failed to save settings.',
-        color: 'red',
-      });
     }
   }, []);
 

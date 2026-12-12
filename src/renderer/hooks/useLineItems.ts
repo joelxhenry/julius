@@ -1,5 +1,10 @@
 import { useState, useCallback, useEffect, useMemo } from 'react';
 
+// Round once here so every consumer (on-screen totals and the values sent to
+// the server for storage) reads the same already-rounded number instead of
+// re-rounding the same raw float differently in two places (SALES-04).
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
 export interface LineItem {
   id: string;
   sku: string;
@@ -48,10 +53,10 @@ export function useLineItems(options: UseLineItemsOptions = {}) {
 
   // Calculate totals
   const totals = useMemo(() => {
-    const subTotal = lineItems.reduce((sum, item) => sum + item.amount, 0);
+    const subTotal = round2(lineItems.reduce((sum, item) => sum + item.amount, 0));
     const taxableAmount = lineItems.filter((item) => item.isTaxable).reduce((sum, item) => sum + item.amount, 0);
-    const tax = isTaxable ? taxableAmount * taxRate : 0;
-    const total = subTotal + tax;
+    const tax = round2(isTaxable ? taxableAmount * taxRate : 0);
+    const total = round2(subTotal + tax);
     return { subTotal, tax, total };
   }, [lineItems, isTaxable, taxRate]);
 

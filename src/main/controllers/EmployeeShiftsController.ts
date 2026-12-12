@@ -39,6 +39,11 @@ export class EmployeeShiftsController extends BaseController<EmployeeShiftsServi
       const shift = await this.service.clockIn(employeeId, notes);
       return this.wrapSuccess(shift);
     } catch (error) {
+      // Expected conflict (two kiosk taps in quick succession, stale client
+      // state) - don't clutter the Error Log with routine clock-in conflicts.
+      if (error instanceof Error && error.message === 'Employee is already clocked in') {
+        return { success: false, error: error.message };
+      }
       return this.handleError(error);
     }
   }

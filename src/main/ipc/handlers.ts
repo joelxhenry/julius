@@ -846,9 +846,9 @@ function registerDataHandlers() {
   ipcMain.handle(IpcChannel.ASSIGN_EMPLOYEE_ROLE, requirePermission('MANAGE_PERMISSIONS', (_, { id, roleId }: { id: number; roleId: number | null }) => employeeController.assignRole(id, roleId)));
 
   // ===== CREDIT CHECK HANDLERS =====
-  ipcMain.handle(IpcChannel.CHECK_CLIENT_CREDIT, async (_, { clientId }: { clientId: number }) => {
+  ipcMain.handle(IpcChannel.CHECK_CLIENT_CREDIT, async (_, { clientId, pendingAmount }: { clientId: number; pendingAmount?: number }) => {
     try {
-      const data = await creditCheckService.checkClientCredit(clientId);
+      const data = await creditCheckService.checkClientCredit(clientId, pendingAmount ?? 0);
       return { success: true, data };
     } catch (error) {
       return { success: false, error: reportError(error, 'Unknown error') };

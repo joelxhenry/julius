@@ -216,6 +216,7 @@ export function VariantForm({
             label="Variant Name"
             placeholder="e.g., Small, Red, 500ml"
             required
+            maxLength={100}
             {...form.getInputProps('variantName')}
           />
         </SimpleGrid>
@@ -224,11 +225,13 @@ export function VariantForm({
           <NumberInput
             label="Initial Quantity"
             min={0}
+            max={2147483647}
             {...form.getInputProps('quantity')}
           />
           <TextInput
             label="Location"
             placeholder="Warehouse location"
+            maxLength={20}
             {...form.getInputProps('location')}
           />
         </SimpleGrid>
@@ -237,6 +240,7 @@ export function VariantForm({
           label="Description"
           placeholder="Optional description"
           rows={2}
+          maxLength={200}
           {...form.getInputProps('description')}
         />
 
@@ -244,6 +248,7 @@ export function VariantForm({
           <NumberInput
             label="Cost"
             min={0}
+            max={9999999999999.99}
             decimalScale={2}
             prefix="$"
             value={form.values.cost}
@@ -252,6 +257,7 @@ export function VariantForm({
           <NumberInput
             label="Selling Price"
             min={0}
+            max={9999999999999.99}
             decimalScale={2}
             prefix="$"
             value={form.values.price}
@@ -268,6 +274,7 @@ export function VariantForm({
           <NumberInput
             label="Wholesale Price"
             min={0}
+            max={9999999999999.99}
             decimalScale={2}
             prefix="$"
             placeholder="Optional"

@@ -1,5 +1,5 @@
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
-import { or, ilike, asc, desc, eq } from 'drizzle-orm';
+import { or, ilike, asc, desc, eq, and } from 'drizzle-orm';
 import * as schema from '../database/schema';
 import { buildForgivingSearchCondition } from './searchUtils';
 import { formatVariantName } from '../../shared/utils/variantName';
@@ -115,11 +115,14 @@ export class SpotlightService {
           .from(schema.variants)
           .innerJoin(schema.inventory, eq(schema.variants.parentSku, schema.inventory.sku))
           .where(
-            buildForgivingSearchCondition(query, [
-              schema.variants.variantSku,
-              schema.variants.variantName,
-              schema.variants.description,
-            ])
+            and(
+              eq(schema.inventory.isActive, true),
+              buildForgivingSearchCondition(query, [
+                schema.variants.variantSku,
+                schema.variants.variantName,
+                schema.variants.description,
+              ])
+            )
           )
           .orderBy(asc(schema.variants.variantSku))
           .limit(limitPerType);

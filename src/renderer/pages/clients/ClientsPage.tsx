@@ -28,6 +28,7 @@ import { useDebouncedValue } from '@mantine/hooks';
 import { DataTable, Column } from '../../components/common/DataTable';
 import { PermissionButton, usePermissions } from '../../permissions';
 import { useListState, useRestoreGuard, wasPersisted } from '../../hooks/useListState';
+import { ClientEditModal, type Client as FullClient } from '../../components/clients';
 
 interface Client {
   id: number;
@@ -63,8 +64,22 @@ export function ClientsPage() {
   const [taxableOnly, setTaxableOnly] = useListState('clients:taxableOnly', false);
   const skipInitialFetch = useRestoreGuard('clients:clients');
   const skipInitialPageReset = useRestoreGuard('clients:clients');
+  const [editingClient, setEditingClient] = useState<FullClient | null>(null);
 
   const pageSize = 20;
+
+  const requestEditClient = async (client: Client) => {
+    const result = await window.electron.invoke(IpcChannel.GET_CLIENT, { id: client.id });
+    if (result.success && result.data) {
+      setEditingClient(result.data);
+    } else {
+      notifications.show({
+        title: 'Error',
+        message: result.error || 'Failed to load client',
+        color: 'red',
+      });
+    }
+  };
 
   const formatCurrency = (value: string | number): string => {
     const num = typeof value === 'string' ? parseFloat(value) : value;
@@ -240,7 +255,7 @@ export function ClientsPage() {
               <Menu.Dropdown>
                 <Menu.Item
                   leftSection={<IconEdit size={14} />}
-                  {...bind(`/clients/${client.id}/edit`)}
+                  onClick={() => requestEditClient(client)}
                 >
                   Edit
                 </Menu.Item>
@@ -322,6 +337,15 @@ export function ClientsPage() {
           />
         </Stack>
       </Paper>
+
+      {editingClient && (
+        <ClientEditModal
+          opened={!!editingClient}
+          onClose={() => setEditingClient(null)}
+          client={editingClient}
+          onSave={fetchClients}
+        />
+      )}
     </Stack>
   );
 }

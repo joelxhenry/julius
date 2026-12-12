@@ -29,11 +29,14 @@ export interface InvoiceQueryParams {
   page?: number;
   pageSize?: number;
   includeArchived?: boolean;
+  archivedOnly?: boolean;
   search?: string;
   status?: string;
   clientId?: number;
   startDate?: string;
   endDate?: string;
+  sortField?: string;
+  sortDirection?: 'asc' | 'desc';
 }
 
 export interface InvoiceLineItemInput {
@@ -114,6 +117,10 @@ export class InvoiceService extends BaseService<
     return super.create(data);
   }
 
+  async archive(id: number): Promise<schema.Invoice | null> {
+    return this.update(id, { isArchived: true });
+  }
+
   async findAllFiltered(includeArchived: boolean = false): Promise<schema.Invoice[]> {
     if (includeArchived) {
       return this.db
@@ -129,12 +136,26 @@ export class InvoiceService extends BaseService<
   }
 
   async findPaginated(params: InvoiceQueryParams = {}): Promise<PaginatedResult<schema.Invoice>> {
-    const { page = 1, pageSize = 50, includeArchived = false, search, status, clientId, startDate, endDate } = params;
+    const {
+      page = 1,
+      pageSize = 50,
+      includeArchived = false,
+      archivedOnly = false,
+      search,
+      status,
+      clientId,
+      startDate,
+      endDate,
+      sortField = 'invDate',
+      sortDirection = 'desc',
+    } = params;
     const offset = (page - 1) * pageSize;
 
     const conditions = [];
 
-    if (!includeArchived) {
+    if (archivedOnly) {
+      conditions.push(eq(schema.invoices.isArchived, true));
+    } else if (!includeArchived) {
       conditions.push(eq(schema.invoices.isArchived, false));
     }
 
@@ -174,11 +195,14 @@ export class InvoiceService extends BaseService<
 
     const total = Number(countResult[0]?.count ?? 0);
 
+    const sortColumn = this.getSortColumn(sortField);
+    const orderFn = sortDirection === 'asc' ? asc : desc;
+
     const data = await this.db
       .select()
       .from(schema.invoices)
       .where(whereCondition)
-      .orderBy(desc(schema.invoices.createdAt))
+      .orderBy(orderFn(sortColumn), desc(schema.invoices.id))
       .limit(pageSize)
       .offset(offset);
 
@@ -363,7 +387,7 @@ export class InvoiceService extends BaseService<
       .select()
       .from(schema.invoices)
       .where(and(...conditions))
-      .orderBy(orderFn(sortColumn))
+      .orderBy(orderFn(sortColumn), desc(schema.invoices.id))
       .limit(limit);
   }
 
@@ -706,7 +730,8 @@ export class InvoiceService extends BaseService<
             throw new Error('Insufficient store credit to cover the payment');
           }
         } else {
-          // Cash / card / etc. - method code in paymentDesc, notes in paymentDesc2.
+          // Cash / card / etc. - notes in paymentDesc, method code in paymentDesc2
+          // (same convention as PaymentTransactionService's other write paths).
           const [payment] = await tx
             .insert(schema.payments)
             .values({
@@ -715,8 +740,8 @@ export class InvoiceService extends BaseService<
               invoiceNumber: invNumber!,
               amount: entry.amount,
               payerName,
-              paymentDesc: entry.paymentMethodCode,
-              paymentDesc2: entry.notes || null,
+              paymentDesc: entry.notes || null,
+              paymentDesc2: entry.paymentMethodCode,
               transactionReference: entry.transactionReference || null,
               paymentDate,
               processedById,
@@ -949,7 +974,7 @@ export class InvoiceService extends BaseService<
       .select()
       .from(schema.invoices)
       .where(and(...conditions))
-      .orderBy(orderFn(sortColumn))
+      .orderBy(orderFn(sortColumn), desc(schema.invoices.id))
       .limit(limit);
   }
 

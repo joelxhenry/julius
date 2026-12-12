@@ -21,8 +21,12 @@ export function useKeyboardShortcuts(shortcuts: KeyboardShortcut[]) {
       const isInInput = ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable;
 
       if (isInInput) {
-        // Allow Escape and Delete keys to work even in inputs
-        if (e.key === 'Escape' || e.key === 'Delete') {
+        // Allow Escape to work even in inputs. Delete is deliberately NOT
+        // exempted here - it's a normal edit key inside a text field (deletes
+        // the next character), and letting it double as the delete-line
+        // shortcut meant typing in e.g. the Reference field could delete a
+        // line item instead of a character (GAP-09).
+        if (e.key === 'Escape') {
           // Continue to check for shortcuts
         }
         // Allow shortcuts with Ctrl, Alt, or Ctrl+Shift modifiers

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   Stack,
   Title,
@@ -57,6 +57,7 @@ import { ProductImageModal } from '../../components/common/ProductImageModal';
 import { CopyButton, BackButton } from '../../components/common';
 import { MarkButton } from '../../components/tray/MarkButton';
 import { AddToListButton } from '../../components/lists';
+import { StockOverrideModal, type StockShortItem } from '../../components/invoices';
 
 interface Inventory {
   id: number;
@@ -204,6 +205,9 @@ export function InventoryDetailPage() {
   // Stock adjustment modal
   const [stockAdjustOpen, setStockAdjustOpen] = useState(false);
   const [adjustSubmitting, setAdjustSubmitting] = useState(false);
+  // Admin override gate: set when a submitted adjustment would drive stock negative.
+  const [negativeStockShortItem, setNegativeStockShortItem] = useState<StockShortItem | null>(null);
+  const pendingStockAdjustRef = useRef<typeof stockAdjustForm.values | null>(null);
 
   // Edit modal
   const [editModalOpen, setEditModalOpen] = useState(false);
@@ -482,27 +486,50 @@ export function InventoryDetailPage() {
     }
   };
 
-  const handleStockAdjust = async (values: typeof stockAdjustForm.values) => {
-    if (!item) return;
-    setAdjustSubmitting(true);
-
-    // Resolve the target: the base item or a specific variant.
+  // Computes the resulting quantity for a submitted adjustment without side effects.
+  const computeAdjustResult = (values: typeof stockAdjustForm.values) => {
     const targetVariant = values.variantSku
       ? variants.find((v) => v.variantSku === values.variantSku) ?? null
       : null;
-    const currentQuantity = targetVariant ? targetVariant.quantity : item.quantity;
+    const currentQuantity = targetVariant ? targetVariant.quantity : item?.quantity ?? 0;
+    const quantity = Number(values.quantity);
+    let newQuantity: number;
+    if (values.adjustmentType === 'set') {
+      newQuantity = quantity;
+    } else if (values.adjustmentType === 'add') {
+      newQuantity = currentQuantity + quantity;
+    } else {
+      newQuantity = currentQuantity - quantity;
+    }
+    return { targetVariant, currentQuantity, quantity, newQuantity };
+  };
+
+  // Gate: a subtract/set that would drive stock negative requires the same
+  // admin override sales use, rather than silently storing a negative quantity.
+  const handleStockAdjust = async (values: typeof stockAdjustForm.values) => {
+    if (!item) return;
+    const { newQuantity } = computeAdjustResult(values);
+    if (newQuantity < 0) {
+      pendingStockAdjustRef.current = values;
+      const { targetVariant, currentQuantity } = computeAdjustResult(values);
+      setNegativeStockShortItem({
+        sku: targetVariant ? targetVariant.variantSku : item.sku,
+        description: targetVariant ? targetVariant.variantSku : item.description1 || item.sku,
+        requestedQty: currentQuantity - newQuantity,
+        availableQty: currentQuantity,
+      });
+      return;
+    }
+    await performStockAdjust(values);
+  };
+
+  const performStockAdjust = async (values: typeof stockAdjustForm.values) => {
+    if (!item) return;
+    setAdjustSubmitting(true);
+
+    const { targetVariant, currentQuantity, quantity, newQuantity } = computeAdjustResult(values);
 
     try {
-      const quantity = Number(values.quantity);
-      let newQuantity: number;
-      if (values.adjustmentType === 'set') {
-        newQuantity = quantity;
-      } else if (values.adjustmentType === 'add') {
-        newQuantity = currentQuantity + quantity;
-      } else {
-        newQuantity = currentQuantity - quantity;
-      }
-
       const result = targetVariant
         ? await window.electron.invoke(IpcChannel.SET_VARIANT_STOCK, {
             id: targetVariant.id,
@@ -573,6 +600,15 @@ export function InventoryDetailPage() {
       });
     } finally {
       setAdjustSubmitting(false);
+    }
+  };
+
+  const handleStockOverrideApproved = async () => {
+    setNegativeStockShortItem(null);
+    const pending = pendingStockAdjustRef.current;
+    pendingStockAdjustRef.current = null;
+    if (pending) {
+      await performStockAdjust(pending);
     }
   };
 
@@ -1351,6 +1387,17 @@ export function InventoryDetailPage() {
           </Stack>
         </form>
       </Modal>
+
+      {/* Admin override: required when the submitted adjustment would go negative */}
+      <StockOverrideModal
+        opened={!!negativeStockShortItem}
+        onClose={() => {
+          setNegativeStockShortItem(null);
+          pendingStockAdjustRef.current = null;
+        }}
+        shortItems={negativeStockShortItem ? [negativeStockShortItem] : []}
+        onApproved={handleStockOverrideApproved}
+      />
 
       {/* Add/Edit Variant Modal */}
       <Modal

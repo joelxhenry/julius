@@ -51,7 +51,7 @@ export class BillController extends BaseController<BillService> {
 
   async getBySupplier(supplierId: number) {
     try {
-      const bills = await this.service.findBySupplier(supplierId);
+      const bills = await this.service.findBySupplierId(supplierId);
       return this.wrapSuccess(bills);
     } catch (error) {
       return this.handleError(error);

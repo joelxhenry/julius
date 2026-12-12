@@ -81,7 +81,10 @@ export class ClientController extends BaseController<ClientService> {
 
   async create(data: schema.InsertClient) {
     try {
-      const client = await this.service.create(data);
+      if (!data.clientName?.trim()) {
+        return { success: false, error: 'Client name is required' };
+      }
+      const client = await this.service.create({ ...data, clientName: data.clientName.trim() });
       return this.wrapSuccess(client);
     } catch (error) {
       return this.handleError(error);
@@ -90,7 +93,11 @@ export class ClientController extends BaseController<ClientService> {
 
   async update(id: number, data: Partial<schema.InsertClient>) {
     try {
-      const client = await this.service.update(id, data);
+      if (data.clientName !== undefined && !data.clientName?.trim()) {
+        return { success: false, error: 'Client name is required' };
+      }
+      const trimmed = data.clientName !== undefined ? { ...data, clientName: data.clientName.trim() } : data;
+      const client = await this.service.update(id, trimmed);
       if (!client) {
         return { success: false, error: 'Client not found' };
       }

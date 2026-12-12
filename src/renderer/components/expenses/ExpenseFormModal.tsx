@@ -102,9 +102,10 @@ export function ExpenseFormModal({ opened, onClose, onSaved, expense }: ExpenseF
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [opened, expense?.id]);
 
-  const amountValue = typeof amount === 'number' ? amount : parseFloat(amount as string) || 0;
-  const taxValue = typeof tax === 'number' ? tax : parseFloat(tax as string) || 0;
-  const total = amountValue + taxValue;
+  const round2 = (n: number) => Math.round(n * 100) / 100;
+  const amountValue = round2(typeof amount === 'number' ? amount : parseFloat(amount as string) || 0);
+  const taxValue = round2(typeof tax === 'number' ? tax : parseFloat(tax as string) || 0);
+  const total = round2(amountValue + taxValue);
 
   const handleSubmit = async () => {
     if (!expenseDate) {
@@ -217,6 +218,7 @@ export function ExpenseFormModal({ opened, onClose, onSaved, expense }: ExpenseF
             value={payee}
             onChange={(e) => setPayee(e.currentTarget.value)}
             disabled={isLoading}
+            maxLength={150}
             required
           />
         </Group>
@@ -228,6 +230,7 @@ export function ExpenseFormModal({ opened, onClose, onSaved, expense }: ExpenseF
           value={category}
           onChange={setCategory}
           disabled={isLoading}
+          maxLength={100}
           required
         />
 
@@ -238,6 +241,7 @@ export function ExpenseFormModal({ opened, onClose, onSaved, expense }: ExpenseF
           onChange={(e) => setDescription(e.currentTarget.value)}
           minRows={2}
           disabled={isLoading}
+          maxLength={200}
         />
 
         <Group grow>
@@ -247,6 +251,7 @@ export function ExpenseFormModal({ opened, onClose, onSaved, expense }: ExpenseF
             value={amount}
             onChange={setAmount}
             min={0}
+            max={9999999999999.99}
             decimalScale={2}
             fixedDecimalScale
             prefix="$"
@@ -260,6 +265,7 @@ export function ExpenseFormModal({ opened, onClose, onSaved, expense }: ExpenseF
             value={tax}
             onChange={setTax}
             min={0}
+            max={9999999999999.99}
             decimalScale={2}
             fixedDecimalScale
             prefix="$"
@@ -291,6 +297,7 @@ export function ExpenseFormModal({ opened, onClose, onSaved, expense }: ExpenseF
             value={referenceNo}
             onChange={(e) => setReferenceNo(e.currentTarget.value)}
             disabled={isLoading}
+            maxLength={50}
           />
         </Group>
 

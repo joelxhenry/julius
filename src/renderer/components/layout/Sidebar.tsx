@@ -56,7 +56,7 @@ const businessNavItems: NavItem[] = [
     label: "New Invoice",
     icon: <IconFilePlus size={20} stroke={1.5} />,
     path: "/invoices/form",
-    shortcut: "Alt+N",
+    shortcut: "Alt+I",
   },
   {
     label: "Quotations",

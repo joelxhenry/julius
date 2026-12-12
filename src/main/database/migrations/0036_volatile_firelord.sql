@@ -1,0 +1,1 @@
+ALTER TABLE "inventory" ADD COLUMN "archived_from_sku" varchar(50);

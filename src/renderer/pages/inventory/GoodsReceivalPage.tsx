@@ -144,12 +144,27 @@ export function GoodsReceivalPage({ onBack }: { onBack?: () => void } = {}) {
   // empty instead of snapping back to "0" and prefixing the next keystroke
   // (e.g. typing "5" into a cleared field becoming "05").
   const [clearedCells, setClearedCells] = useState<Set<string>>(new Set());
-  const cellKey = (rowId: string, field: 'receivedQty' | 'unitCost') => `${rowId}:${field}`;
+  const cellKey = (rowId: string, field: 'receivedQty' | 'unitCost' | 'newPrice' | 'newWholesale') => `${rowId}:${field}`;
   const markCleared = (key: string, cleared: boolean) => {
     setClearedCells((prev) => {
       if (cleared === prev.has(key)) return prev;
       const next = new Set(prev);
       if (cleared) next.add(key);
+      else next.delete(key);
+      return next;
+    });
+  };
+
+  // Decimal cells currently focused. `fixedDecimalScale` is dropped while
+  // focused and reapplied on blur - keeping it on while typing causes Mantine's
+  // NumberInput to reformat (padding to 2dp) after every keystroke, which
+  // mangles in-progress edits like replacing "12" with "9.5".
+  const [focusedCells, setFocusedCells] = useState<Set<string>>(new Set());
+  const markFocused = (key: string, focused: boolean) => {
+    setFocusedCells((prev) => {
+      if (focused === prev.has(key)) return prev;
+      const next = new Set(prev);
+      if (focused) next.add(key);
       else next.delete(key);
       return next;
     });
@@ -276,39 +291,36 @@ export function GoodsReceivalPage({ onBack }: { onBack?: () => void } = {}) {
     const variantSku = isBase ? null : item.sku;
     const displaySku = isBase ? productSku : item.sku;
 
-    let added = false;
-    setRows((prev) => {
-      if (prev.some((r) => r.displaySku === displaySku)) {
-        notifications.show({
-          title: 'Already added',
-          message: `${displaySku} is already on this receival.`,
-          color: 'yellow',
-          icon: <IconAlertCircle size={16} />,
-        });
-        return prev;
-      }
-      const cost = parseFloat(item.cost || '0') || 0;
-      const row: ReceivalRow = {
-        rowId: nextRowId(),
-        displaySku,
-        productSku,
-        variantSku,
-        isNew: false,
-        newDescription: null,
-        description: item.description1 || item.description2 || '',
-        currentQty: item.quantity,
-        receivedQty: 1,
-        unitCost: cost,
-        applyNewPricing: false,
-        markup: null,
-        newPrice: null,
-        newWholesale: null,
-      };
-      focusRowIdRef.current = row.rowId; // focus its qty input on next render
-      added = true;
-      return [...prev, row];
-    });
-    return added;
+    if (rows.some((r) => r.displaySku === displaySku)) {
+      notifications.show({
+        title: 'Already added',
+        message: `${displaySku} is already on this receival.`,
+        color: 'yellow',
+        icon: <IconAlertCircle size={16} />,
+      });
+      return false;
+    }
+
+    const cost = parseFloat(item.cost || '0') || 0;
+    const row: ReceivalRow = {
+      rowId: nextRowId(),
+      displaySku,
+      productSku,
+      variantSku,
+      isNew: false,
+      newDescription: null,
+      description: item.description1 || item.description2 || '',
+      currentQty: item.quantity,
+      receivedQty: 1,
+      unitCost: cost,
+      applyNewPricing: false,
+      markup: null,
+      newPrice: null,
+      newWholesale: null,
+    };
+    focusRowIdRef.current = row.rowId; // focus its qty input on next render
+    setRows((prev) => [...prev, row]);
+    return true;
   };
 
   const handlePick = (value: string | null) => {
@@ -906,7 +918,11 @@ export function GoodsReceivalPage({ onBack }: { onBack?: () => void } = {}) {
                             markCleared(key, false);
                             setUnitCost(row.rowId, v);
                           }}
-                          onBlur={() => markCleared(cellKey(row.rowId, 'unitCost'), false)}
+                          onFocus={() => markFocused(cellKey(row.rowId, 'unitCost'), true)}
+                          onBlur={() => {
+                            markCleared(cellKey(row.rowId, 'unitCost'), false);
+                            markFocused(cellKey(row.rowId, 'unitCost'), false);
+                          }}
                           onKeyDown={(e) => {
                             if (e.key === 'Enter') {
                               e.preventDefault();
@@ -915,7 +931,7 @@ export function GoodsReceivalPage({ onBack }: { onBack?: () => void } = {}) {
                           }}
                           min={0}
                           decimalScale={2}
-                          fixedDecimalScale
+                          fixedDecimalScale={!focusedCells.has(cellKey(row.rowId, 'unitCost'))}
                           prefix="$"
                           size="xs"
                           hideControls
@@ -945,9 +961,11 @@ export function GoodsReceivalPage({ onBack }: { onBack?: () => void } = {}) {
                         <NumberInput
                           value={row.newPrice ?? ''}
                           onChange={(v) => setNewPrice(row.rowId, typeof v === 'number' ? v : null)}
+                          onFocus={() => markFocused(cellKey(row.rowId, 'newPrice'), true)}
+                          onBlur={() => markFocused(cellKey(row.rowId, 'newPrice'), false)}
                           min={0}
                           decimalScale={2}
-                          fixedDecimalScale
+                          fixedDecimalScale={!focusedCells.has(cellKey(row.rowId, 'newPrice'))}
                           prefix="$"
                           size="xs"
                           disabled={pricingOff || submitting}
@@ -959,9 +977,11 @@ export function GoodsReceivalPage({ onBack }: { onBack?: () => void } = {}) {
                           onChange={(v) =>
                             updateRow(row.rowId, 'newWholesale', typeof v === 'number' ? v : null)
                           }
+                          onFocus={() => markFocused(cellKey(row.rowId, 'newWholesale'), true)}
+                          onBlur={() => markFocused(cellKey(row.rowId, 'newWholesale'), false)}
                           min={0}
                           decimalScale={2}
-                          fixedDecimalScale
+                          fixedDecimalScale={!focusedCells.has(cellKey(row.rowId, 'newWholesale'))}
                           prefix="$"
                           size="xs"
                           disabled={pricingOff || submitting}

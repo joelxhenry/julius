@@ -163,6 +163,7 @@ export function AddToListModal({ opened, onClose, item, onAdded }: AddToListModa
               label="List title"
               placeholder="e.g. Reorder - Toyota fast movers"
               required
+              maxLength={150}
               value={title}
               onChange={(e) => setTitle(e.currentTarget.value)}
               data-autofocus

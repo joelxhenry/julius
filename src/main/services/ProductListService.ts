@@ -3,6 +3,7 @@ import { eq, and, desc, asc, ilike, count, max, getTableColumns } from 'drizzle-
 import * as schema from '../database/schema';
 import { BaseService } from './BaseService';
 import { ProductListStatus } from '../database/schema';
+import { extractCode } from './errorSanitizer';
 
 export interface ProductListWithCount extends schema.ProductList {
   itemCount: number;
@@ -142,7 +143,7 @@ export class ProductListService extends BaseService<
       await this.update(listId, { updatedAt: new Date() });
       return { item: results[0], duplicate: false };
     } catch (error) {
-      if ((error as { code?: string })?.code === UNIQUE_VIOLATION) {
+      if (extractCode(error) === UNIQUE_VIOLATION) {
         return { item: null, duplicate: true };
       }
       throw error;

@@ -409,6 +409,10 @@ export function ProfilePage() {
                     label="Current Password"
                     placeholder="Enter current password"
                     {...passwordForm.getInputProps('currentPassword')}
+                    onChange={(e) => {
+                      passwordForm.getInputProps('currentPassword').onChange(e);
+                      if (passwordError) setPasswordError(null);
+                    }}
                   />
 
                   <PasswordInput

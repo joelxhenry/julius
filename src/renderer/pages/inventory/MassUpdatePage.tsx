@@ -34,7 +34,7 @@ import { notifications } from '@mantine/notifications';
 import { useNavigate } from 'react-router-dom';
 import * as XLSX from 'xlsx';
 import { IpcChannel } from '../../../shared/types/ipc';
-import { arrayToDisplayString } from '../../../shared/utils/arrayFields';
+import { arrayToDisplayString, arrayToJsonString } from '../../../shared/utils/arrayFields';
 import { formatLocalDateString } from '../../../shared/utils/date';
 import { useAuth } from '../../contexts/AuthContext';
 import { employeeDisplayName } from '../../utils/employeeName';
@@ -447,6 +447,21 @@ export function MassUpdatePage({ onBack }: { onBack?: () => void } = {}) {
       });
     }
 
+    // Flag duplicate part numbers: applying the same row twice would double-count
+    // the ledger change against a single net stock change (see INV-11). Only the
+    // first occurrence is left eligible to apply; later ones are blocked.
+    const seenPartNumbers = new Set<string>();
+    for (const row of built) {
+      if (!row.partNumber) continue;
+      const key = row.partNumber.trim().toUpperCase();
+      if (seenPartNumbers.has(key)) {
+        row.errors.push(`Duplicate part number "${row.partNumber}" appears more than once in this file`);
+        row.status = 'invalid';
+      } else {
+        seenPartNumbers.add(key);
+      }
+    }
+
     setParsedRows(built);
     setStage('preview');
     setBusy(false);
@@ -514,7 +529,9 @@ export function MassUpdatePage({ onBack }: { onBack?: () => void } = {}) {
           const data: Record<string, unknown> = {};
           for (const c of fieldChanges) {
             if (c.key === 'category' || c.key === 'model') {
-              data[c.key] = c.after === '' ? null : c.after;
+              // Store multi-value fields the same way the item editor does (a JSON
+              // array string), splitting the CSV cell on commas for multiple values.
+              data[c.key] = arrayToJsonString(String(c.after).split(',').map((v) => v.trim()));
             } else {
               data[c.key] = c.after;
             }

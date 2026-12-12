@@ -47,10 +47,13 @@ const createWindow = async () => {
     ? path.join(process.resourcesPath, 'icon.png')
     : path.join(__dirname, '../../resources/icon.png');
 
-  // Create the browser window.
+  // Create the browser window. A minimum size keeps the invoice form usable
+  // rather than letting the window shrink to the point lines/columns clip (GAP-22).
   mainWindow = new BrowserWindow({
     width: 1200,
     height: 800,
+    minWidth: 900,
+    minHeight: 600,
     icon: iconPath,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -58,6 +61,12 @@ const createWindow = async () => {
       nodeIntegration: false,
     },
   });
+
+  // Register update IPC handlers (incl. GET_VERSION) before the page loads -
+  // the renderer fetches the app version on mount, and doing this after
+  // loadURL/loadFile resolves races that fetch against an unregistered
+  // handler (GAP-23).
+  initAutoUpdater(mainWindow);
 
   // and load the index.html of the app.
   if (MAIN_WINDOW_VITE_DEV_SERVER_URL) {
@@ -79,8 +88,6 @@ const createWindow = async () => {
     }
     return { action: 'allow' };
   });
-
-  // Initialize auto-updates (no-op unless this is a packaged Windows build).
   initAutoUpdater(mainWindow);
 
   // Start the automatic backup scheduler (no-op unless Drive is connected and

@@ -530,6 +530,7 @@ export function ProcessReturnModal({
                           min={1}
                           max={item.quantity}
                           step={1}
+                          allowDecimal={false}
                           disabled={!isChecked}
                           size="xs"
                           styles={{ input: { textAlign: 'right', width: 72 } }}

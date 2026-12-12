@@ -2,6 +2,17 @@ import React, { createContext, useContext, useState, useCallback, useMemo, useEf
 import { useNavigate } from 'react-router-dom';
 import { useDebouncedCallback } from '@mantine/hooks';
 import { IpcChannel } from '../../shared/types/ipc';
+import { usePermissions } from '../permissions';
+
+// Maps a result type to the permission required to see it. The server-side
+// search itself isn't permission-aware (EMP-08), so results are filtered here.
+const VIEW_PERMISSION_BY_TYPE: Record<SpotlightResult['type'], string> = {
+  invoice: 'VIEW_INVOICES',
+  client: 'VIEW_CLIENTS',
+  inventory: 'VIEW_INVENTORY',
+  quotation: 'VIEW_QUOTATIONS',
+  credit_note: 'VIEW_CREDIT_NOTES',
+};
 
 export interface SpotlightResult {
   id: number;
@@ -48,6 +59,7 @@ export function SpotlightProvider({ children, onNavigate }: SpotlightProviderPro
     },
     [onNavigate, defaultNavigate]
   );
+  const { can } = usePermissions();
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQueryState] = useState('');
   const [results, setResults] = useState<SpotlightResult[]>([]);
@@ -84,7 +96,10 @@ export function SpotlightProvider({ children, onNavigate }: SpotlightProviderPro
       });
 
       if (result.success && result.data) {
-        setResults(result.data);
+        const filtered = (result.data as SpotlightResult[]).filter((r) =>
+          can(VIEW_PERMISSION_BY_TYPE[r.type])
+        );
+        setResults(filtered);
       } else {
         setResults([]);
       }
@@ -94,7 +109,7 @@ export function SpotlightProvider({ children, onNavigate }: SpotlightProviderPro
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [can]);
 
   const debouncedSearch = useDebouncedCallback(searchSpotlight, 300);
 

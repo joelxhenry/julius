@@ -1,5 +1,4 @@
 import { createHashRouter } from 'react-router-dom';
-import { LoginPage } from '../pages/auth/LoginPage';
 import { AppLayout } from '../layouts/AppLayout';
 import { NotFoundPage, ErrorPage } from '../pages/error';
 import { LandingPage } from '../pages/LandingPage';
@@ -35,11 +34,6 @@ import { RolesPage, RoleEditorPage } from '../pages/roles';
 import { ProductListsPage, ProductListDetailPage } from '../pages/lists';
 
 export const router = createHashRouter([
-  {
-    path: '/login',
-    element: <LoginPage />,
-    errorElement: <ErrorPage />,
-  },
   {
     path: '/',
     element: <AppLayout />,

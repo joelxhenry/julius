@@ -19,7 +19,6 @@ interface AuthContextType {
   // against the current time on its own schedule, without waiting for this
   // provider to re-render - which stops happening once activity events stop.
   lastActivity: number;
-  login: (username: string, password: string) => Promise<void>;
   verifyCredentials: (username: string, password: string) => Promise<SafeEmployee>;
   // Establishes the session for an already-verified employee: sets `user`,
   // resets activity, and records the login for the activity log. Separate
@@ -165,17 +164,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  // Username/password login (full login): verify then establish the session.
-  const login = useCallback(async (username: string, password: string) => {
-    try {
-      const employee = await verifyCredentials(username, password);
-      await signIn(employee);
-    } catch (error) {
-      console.error('Login failed:', error);
-      throw error;
-    }
-  }, [verifyCredentials, signIn]);
-
   const logout = useCallback((reason: 'manual' | 'idle_timeout' = 'manual') => {
     if (sessionId != null) {
       window.electron
@@ -215,7 +203,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     isSessionValid: isSessionValid(),
     idleTimeout,
     lastActivity,
-    login,
     verifyCredentials,
     signIn,
     logout,

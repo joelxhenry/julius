@@ -16,7 +16,13 @@ const PG_CODE_MESSAGES: Record<string, string> = {
   '23505': 'This record already exists.',
   '23503': "This item is linked to other records and can't be modified or removed.",
   '23502': 'Required information is missing.',
+  '22001': 'One of the values entered is too long.',
+  '22003': 'One of the values entered is too large.',
 };
+
+// These codes map to a short, user-safe message that already explains the
+// problem in plain language - no need to append a technical "(Ref #n)".
+const SAFE_PG_CODES = new Set(['23505', '23503', '23502', '22001', '22003']);
 
 const CONNECTION_CODES = new Set(['ECONNREFUSED', 'ETIMEDOUT', 'ECONNRESET', '57P01', '08006', '08001']);
 
@@ -30,7 +36,7 @@ const CONNECTION_MESSAGE = 'Could not reach the database. Please check your conn
 const TECHNICAL_PATTERN =
   /\b(SELECT|INSERT|UPDATE|DELETE FROM|constraint|relation|duplicate key|column ".*" does not exist)\b|at [A-Za-z0-9_.]+ \(|\.ts:\d+|\.js:\d+|node_modules/i;
 
-function extractCode(error: unknown): string | undefined {
+export function extractCode(error: unknown): string | undefined {
   const err = error as { code?: string; cause?: { code?: string } };
   return err?.code ?? err?.cause?.code;
 }
@@ -59,11 +65,22 @@ export function sanitizeError(error: unknown): SanitizedError {
   const stack = error instanceof Error ? error.stack : undefined;
   const code = extractCode(error);
 
-  if (code) {
-    if (CONNECTION_CODES.has(code)) {
-      return { safe: false, userMessage: CONNECTION_MESSAGE, technicalMessage, stack, errorCode: code, severity: 'critical' };
-    }
-    return { safe: false, userMessage: PG_CODE_MESSAGES[code] ?? GENERIC_MESSAGE, technicalMessage, stack, errorCode: code, severity: 'error' };
+  // Only Postgres/connection codes are classified here - other `.code` values
+  // (e.g. Node's ENOENT/EACCES from fs errors) fall through to the
+  // message-based classification below instead of being swallowed as generic.
+  if (code && CONNECTION_CODES.has(code)) {
+    return { safe: false, userMessage: CONNECTION_MESSAGE, technicalMessage, stack, errorCode: code, severity: 'critical' };
+  }
+  if (code && PG_CODE_MESSAGES[code] != null) {
+    const mapped = PG_CODE_MESSAGES[code];
+    return {
+      safe: SAFE_PG_CODES.has(code),
+      userMessage: mapped,
+      technicalMessage,
+      stack,
+      errorCode: code,
+      severity: 'error',
+    };
   }
 
   if (/ECONNREFUSED|ETIMEDOUT|ECONNRESET/i.test(baseMessage)) {

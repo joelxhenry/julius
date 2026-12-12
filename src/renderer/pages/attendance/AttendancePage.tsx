@@ -310,7 +310,7 @@ export function AttendancePage() {
               {lastAction === 'in' ? 'Clocked In Successfully' : 'Clocked Out Successfully'}
             </Title>
             <Text c="dimmed" size="sm" ta="center">
-              Returning to home in {countdown}...
+              Returning to code entry in {countdown}...
             </Text>
           </Stack>
           <Button variant="subtle" onClick={resetToEntry}>

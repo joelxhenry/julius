@@ -8,11 +8,9 @@ import {
   Paper,
   Group,
   Button,
-  Tabs,
   Badge,
   TextInput,
   Loader,
-  Center,
   ActionIcon,
   Tooltip,
   SegmentedControl,
@@ -21,8 +19,6 @@ import { useDisclosure, useDebouncedCallback } from '@mantine/hooks';
 import {
   IconSearch,
   IconPlus,
-  IconClock,
-  IconArchive,
   IconEye,
   IconRefresh,
 } from '@tabler/icons-react';
@@ -84,20 +80,22 @@ const formatDate = (dateStr: string) => {
 
 export function InvoicesPage() {
   const { bind, go } = useContentNavigation();
-  const [activeTab, setActiveTab] = useListState<string | null>('invoices:activeTab', 'recent');
-  const [recentInvoices, setRecentInvoices] = useListState<Invoice[]>('invoices:recent', []);
-  const [searchResults, setSearchResults] = useListState<Invoice[]>('invoices:searchResults', []);
+  const [invoices, setInvoices] = useListState<Invoice[]>('invoices:recent', []);
+  const [total, setTotal] = useListState('invoices:total', 0);
+  const [page, setPage] = useListState('invoices:page', 1);
+  const [totalPages, setTotalPages] = useListState('invoices:totalPages', 1);
   const [searchQuery, setSearchQuery] = useListState('invoices:query', '');
-  const [isLoadingRecent, setIsLoadingRecent] = useState(() => !wasPersisted('invoices:recent'));
-  const [isSearching, setIsSearching] = useState(false);
+  const [debouncedQuery, setDebouncedQuery] = useListState('invoices:debouncedQuery', '');
+  const [isLoading, setIsLoading] = useState(() => !wasPersisted('invoices:recent'));
   const [accessModalOpen, { open: openAccessModal, close: closeAccessModal }] = useDisclosure(false);
   const [sortField, setSortField] = useListState<string>('invoices:sortField', 'invDate');
   const [sortDirection, setSortDirection] = useListState<SortDirection>('invoices:sortDirection', 'desc');
   const [statusFilter, setStatusFilter] = useListState<string>('invoices:statusFilter', 'all');
   const [dateRange, setDateRange] = useListState<DateRangeValue>('invoices:dateRange', [null, null]);
   const [startDate, endDate] = dateRange;
-  const skipInitialRecentFetch = useRestoreGuard('invoices:recent');
-  const skipInitialSearch = useRestoreGuard('invoices:searchResults');
+  const pageSize = 20;
+  const skipInitialFetch = useRestoreGuard('invoices:recent');
+  const skipInitialPageReset = useRestoreGuard('invoices:recent');
 
   // Handle sort change
   const handleSort = useCallback((field: string, direction: SortDirection) => {
@@ -105,91 +103,55 @@ export function InvoicesPage() {
     setSortDirection(direction);
   }, [setSortField, setSortDirection]);
 
-  // Filter invoices by status
-  const filteredRecent = useMemo(() => {
-    if (statusFilter === 'all') return recentInvoices;
-    return recentInvoices.filter((inv) => inv.status === statusFilter);
-  }, [recentInvoices, statusFilter]);
-
-  const filteredSearch = useMemo(() => {
-    if (statusFilter === 'all') return searchResults;
-    return searchResults.filter((inv) => inv.status === statusFilter);
-  }, [searchResults, statusFilter]);
-
-  // Load recent invoices
-  const loadRecent = useCallback(async () => {
-    setIsLoadingRecent(true);
+  // Status filters and search are both applied server-side against the full
+  // table (not just a fixed batch of recently-loaded rows), with real
+  // pagination over the matching set (GAP-13).
+  const loadInvoices = useCallback(async () => {
+    setIsLoading(true);
     try {
-      const result = await window.electron.invoke(IpcChannel.GET_RECENT_INVOICES, {
-        limit: 20,
+      const result = await window.electron.invoke(IpcChannel.GET_INVOICES_PAGINATED, {
+        page,
+        pageSize,
+        search: debouncedQuery.trim() || undefined,
+        status: statusFilter === 'all' || statusFilter === 'archived' ? undefined : statusFilter,
+        archivedOnly: statusFilter === 'archived',
+        includeArchived: statusFilter === 'all',
         sortField,
         sortDirection,
         startDate: startDate || undefined,
         endDate: endDate || undefined,
       });
       if (result.success && result.data) {
-        setRecentInvoices(result.data);
+        setInvoices(result.data.data);
+        setTotal(result.data.total);
+        setTotalPages(result.data.totalPages);
       }
     } catch (error) {
-      console.error('Failed to load recent:', error);
+      console.error('Failed to load invoices:', error);
     } finally {
-      setIsLoadingRecent(false);
+      setIsLoading(false);
     }
-  }, [sortField, sortDirection, startDate, endDate, setRecentInvoices]);
+  }, [page, pageSize, debouncedQuery, statusFilter, sortField, sortDirection, startDate, endDate, setInvoices, setTotal, setTotalPages]);
 
   useEffect(() => {
-    if (skipInitialRecentFetch()) return;
-    loadRecent();
-  }, [loadRecent, skipInitialRecentFetch]);
+    if (skipInitialFetch()) return;
+    loadInvoices();
+  }, [loadInvoices, skipInitialFetch]);
 
-  // Search invoices
-  const searchInvoices = useCallback(async (query: string) => {
-    if (!query || query.trim().length < 2) {
-      setSearchResults([]);
-      setIsSearching(false);
-      return;
-    }
-
-    setIsSearching(true);
-    try {
-      const result = await window.electron.invoke(IpcChannel.SEARCH_INVOICES, {
-        query,
-        limit: 50,
-        sortField,
-        sortDirection,
-        startDate: startDate || undefined,
-        endDate: endDate || undefined,
-      });
-      if (result.success && result.data) {
-        setSearchResults(result.data);
-      }
-    } catch (error) {
-      console.error('Failed to search:', error);
-    } finally {
-      setIsSearching(false);
-    }
-  }, [sortField, sortDirection, startDate, endDate, setSearchResults]);
-
-  const debouncedSearch = useDebouncedCallback(searchInvoices, 400);
-
-  // Re-search when sort changes
+  // Reset to page 1 when filters change
   useEffect(() => {
-    if (skipInitialSearch()) return;
-    if (searchQuery.length >= 2) {
-      searchInvoices(searchQuery);
-    }
-  }, [sortField, sortDirection, searchInvoices, searchQuery, skipInitialSearch]);
+    if (skipInitialPageReset()) return;
+    setPage(1);
+  }, [debouncedQuery, statusFilter, startDate, endDate, skipInitialPageReset, setPage]);
+
+  const debouncedSetQuery = useDebouncedCallback(setDebouncedQuery, 400);
 
   const handleSearchChange = useCallback(
     (value: string) => {
       setSearchQuery(value);
-      if (value.length >= 2) {
-        setIsSearching(true);
-        setActiveTab('all');
-      }
-      debouncedSearch(value);
+      debouncedSetQuery(value);
     },
-    [debouncedSearch, setSearchQuery, setActiveTab]
+    [debouncedSetQuery, setSearchQuery]
   );
 
   // Handle salesperson verification for new invoice
@@ -305,7 +267,7 @@ export function InvoicesPage() {
         <Group gap="sm" align="flex-end">
           <TextInput
             placeholder="Search by invoice number, client name, or reference..."
-            leftSection={isSearching ? <Loader size={14} /> : <IconSearch size={14} />}
+            leftSection={isLoading ? <Loader size={14} /> : <IconSearch size={14} />}
             value={searchQuery}
             onChange={(e) => handleSearchChange(e.currentTarget.value)}
             size="md"
@@ -325,74 +287,35 @@ export function InvoicesPage() {
               { label: 'Cancelled', value: 'cancelled' },
             ]}
           />
-          <ActionIcon variant="subtle" onClick={loadRecent} title="Refresh">
+          <ActionIcon variant="subtle" onClick={loadInvoices} title="Refresh">
             <IconRefresh size={18} />
           </ActionIcon>
         </Group>
 
-        {/* Tabs */}
-        <Paper withBorder radius="md" p={0}>
-          <Tabs value={activeTab} onChange={setActiveTab}>
-            <Tabs.List>
-              <Tabs.Tab value="recent" leftSection={<IconClock size={16} />}>
-                Recent
-              </Tabs.Tab>
-              <Tabs.Tab value="all" leftSection={<IconArchive size={16} />}>
-                All
-                {searchQuery.length >= 2 && filteredSearch.length > 0 && (
-                  <Badge ml="xs" size="sm" variant="light" color="blue">
-                    {filteredSearch.length}
-                  </Badge>
-                )}
-              </Tabs.Tab>
-            </Tabs.List>
+        {/* Results count */}
+        <Text size="sm" c="dimmed">
+          {total} invoice{total !== 1 ? 's' : ''} found
+        </Text>
 
-      {/* Recent Tab */}
-            <Tabs.Panel value="recent" p="md">
-              <DataTable
-                columns={viewOnlyColumns}
-                data={filteredRecent}
-                loading={isLoadingRecent}
-                keyField="id"
-                getRowPath={(invoice) => `/invoices/${invoice.id}`}
-                getRowState={() => ({ fromListing: true })}
-                emptyMessage={statusFilter === 'all' ? 'No recent invoices' : `No ${statusLabels[statusFilter]?.toLowerCase() || statusFilter} invoices`}
-                stickyActionsColumn
-                sortField={sortField}
-                sortDirection={sortDirection}
-                onSort={handleSort}
-              />
-            </Tabs.Panel>
-
-            {/* All/Search Tab */}
-            <Tabs.Panel value="all" p="md">
-              {searchQuery.length < 2 ? (
-                <Center py="xl">
-                  <Stack align="center" gap="sm">
-                    <IconSearch size={32} color="var(--mantine-color-dimmed)" />
-                    <Text c="dimmed" size="sm" ta="center">
-                      Enter at least 2 characters to search all invoices
-                    </Text>
-                  </Stack>
-                </Center>
-              ) : (
-                <DataTable
-                  columns={viewOnlyColumns}
-                  data={filteredSearch}
-                  loading={isSearching}
-                  keyField="id"
-                  getRowPath={(invoice) => `/invoices/${invoice.id}`}
-                getRowState={() => ({ fromListing: true })}
-                  emptyMessage={statusFilter === 'all' ? `No invoices found for "${searchQuery}"` : `No ${statusLabels[statusFilter]?.toLowerCase() || statusFilter} invoices found for "${searchQuery}"`}
-                  stickyActionsColumn
-                  sortField={sortField}
-                  sortDirection={sortDirection}
-                  onSort={handleSort}
-                />
-              )}
-            </Tabs.Panel>
-
-          </Tabs>
+        {/* Table - status filters and search apply server-side over the full
+            table, with real pagination (GAP-13) */}
+        <Paper withBorder radius="md" p="md">
+          <DataTable
+            columns={viewOnlyColumns}
+            data={invoices}
+            loading={isLoading}
+            keyField="id"
+            getRowPath={(invoice) => `/invoices/${invoice.id}`}
+            getRowState={() => ({ fromListing: true })}
+            emptyMessage={statusFilter === 'all' ? 'No invoices found' : `No ${statusLabels[statusFilter]?.toLowerCase() || statusFilter} invoices found`}
+            stickyActionsColumn
+            sortField={sortField}
+            sortDirection={sortDirection}
+            onSort={handleSort}
+            page={page}
+            totalPages={totalPages}
+            onPageChange={setPage}
+          />
         </Paper>
       </Stack>
 

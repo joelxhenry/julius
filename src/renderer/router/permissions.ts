@@ -95,7 +95,6 @@ export const permissionProtectedRoutes: RoutePermission[] = [
 // Public routes (no authentication required)
 export const publicRoutes: string[] = [
   '/',
-  '/login',
   '/attendance',
 ];
 

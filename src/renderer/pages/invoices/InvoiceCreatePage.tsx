@@ -161,16 +161,24 @@ export function InvoiceCreatePage() {
     fetchRecentInvoices();
   }, []);
 
-  // Check client credit
-  const checkClientCredit = useCallback(async (checkClientId: number) => {
+  // Check client credit. `pendingAmount` is this invoice's own total, which
+  // counts toward the client's balance even before it's saved - otherwise a
+  // single invoice that alone exceeds the limit sails through with no
+  // override, and only the *next* invoice gets blocked (SALES-10).
+  const checkClientCredit = useCallback(async (checkClientId: number, pendingAmount = 0) => {
     try {
-      const result = await window.electron.invoke(IpcChannel.CHECK_CLIENT_CREDIT, { clientId: checkClientId });
+      const result = await window.electron.invoke(IpcChannel.CHECK_CLIENT_CREDIT, {
+        clientId: checkClientId,
+        pendingAmount,
+      });
       if (result.success && result.data) {
         setCreditCheck(result.data);
+        return result.data as CreditCheckResult;
       }
     } catch (error) {
       console.error('Failed to check client credit:', error);
     }
+    return null;
   }, []);
 
   // Client search hook
@@ -271,25 +279,33 @@ export function InvoiceCreatePage() {
   }, [lineItems]);
 
   // Continue the issue / save-and-pay flows once any stock gate has been cleared.
-  const continueIssueFlow = useCallback(() => {
-    if (creditCheck?.requiresAdminOverride) {
+  // Re-checks credit fresh with this invoice's own total included, rather than
+  // trusting the stale check from when the client was selected (SALES-10).
+  const continueIssueFlow = useCallback(async () => {
+    const fresh = client ? await checkClientCredit(client.id, totals.total) : creditCheck;
+    if (fresh?.requiresAdminOverride) {
       openOverrideModal();
       return;
     }
     openIssueModal();
-  }, [creditCheck, openOverrideModal, openIssueModal]);
+  }, [client, checkClientCredit, totals, creditCheck, openOverrideModal, openIssueModal]);
 
-  const continuePayFlow = useCallback(() => {
+  const continuePayFlow = useCallback(async () => {
     setIsPaymentFlow(true);
-    if (creditCheck?.requiresAdminOverride) {
+    const fresh = client ? await checkClientCredit(client.id, totals.total) : creditCheck;
+    if (fresh?.requiresAdminOverride) {
       openOverrideModal();
       return;
     }
     openIssueModal();
-  }, [creditCheck, openOverrideModal, openIssueModal]);
+  }, [client, checkClientCredit, totals, creditCheck, openOverrideModal, openIssueModal]);
 
   // Issue invoice handler
   const handleIssueInvoice = useCallback(async () => {
+    if (!isEditing && lineItems.length === 0) {
+      notifications.show({ title: 'Error', message: 'Please add at least one line item', color: 'red' });
+      return;
+    }
     stockOverrideRef.current = undefined;
     const short = await runBlockingStockCheck();
     if (short.length > 0) {
@@ -299,10 +315,14 @@ export function InvoiceCreatePage() {
       return;
     }
     continueIssueFlow();
-  }, [runBlockingStockCheck, continueIssueFlow, openStockModal]);
+  }, [isEditing, lineItems, runBlockingStockCheck, continueIssueFlow, openStockModal]);
 
   // Save & pay handler
   const handleSaveAndProcessPayment = useCallback(async () => {
+    if (lineItems.length === 0) {
+      notifications.show({ title: 'Error', message: 'Please add at least one line item', color: 'red' });
+      return;
+    }
     stockOverrideRef.current = undefined;
     const short = await runBlockingStockCheck();
     if (short.length > 0) {
@@ -312,7 +332,7 @@ export function InvoiceCreatePage() {
       return;
     }
     continuePayFlow();
-  }, [runBlockingStockCheck, continuePayFlow, openStockModal]);
+  }, [lineItems, runBlockingStockCheck, continuePayFlow, openStockModal]);
 
   // Keyboard shortcuts hook
   const shortcutsHook = useInvoiceKeyboardShortcuts({
@@ -911,8 +931,26 @@ export function InvoiceCreatePage() {
             });
           }
           // Carry whichever override was granted (credit block or negative stock).
+          // The invoice itself only has room to store one (adminOverrideById/
+          // Notes/At), so when BOTH were granted, the one that isn't carried on
+          // the invoice is still recorded as its own access_overrides audit row
+          // (GAP-12) - otherwise that approval leaves no trace anywhere.
           const override = creditOverrideRef.current ?? stockOverrideRef.current;
+          if (creditOverrideRef.current && stockOverrideRef.current) {
+            const secondary = stockOverrideRef.current;
+            void window.electron.invoke(IpcChannel.RECORD_ACCESS_OVERRIDE, {
+              permissionCode: 'ADJUST_STOCK',
+              actionLabel: 'Allow negative stock on invoice',
+              requestedById: user?.id ?? null,
+              requestedByName: user ? `${user.firstName ?? ''} ${user.lastName ?? ''}`.trim() || user.username : null,
+              grantedById: secondary.adminId,
+              grantedByName: secondary.adminName,
+              context: { entity: 'invoice' },
+              notes: secondary.notes || null,
+            });
+          }
           creditOverrideRef.current = undefined;
+          stockOverrideRef.current = undefined;
           if (isPaymentFlow) {
             actorRef.current = actor;
             handleShowPaymentEntry(override);

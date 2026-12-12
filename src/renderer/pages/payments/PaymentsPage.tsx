@@ -255,10 +255,30 @@ export function PaymentsPage() {
     }
   }, [selectedPayment, user, voidReason, closeVoidModal, loadPayments]);
 
+  // Build a set of IDs for positive payments that have a matching void reversal
+  // currently loaded in the list, so a voided original can be marked and its
+  // Void action hidden (MONEY-09) - same heuristic as PaymentHistoryCard.
+  const voidedIds = useMemo(() => {
+    const voided = new Set<number>();
+    const voidReversals = payments.filter(
+      (p) => parseFloat(p.amount) < 0 && p.paymentDesc?.includes('VOID')
+    );
+    if (voidReversals.length === 0) return voided;
+    payments.forEach((p) => {
+      if (parseFloat(p.amount) > 0 && !p.paymentDesc?.includes('VOID')) {
+        const hasReversal = voidReversals.some(
+          (v) => Math.abs(parseFloat(v.amount)) === parseFloat(p.amount)
+        );
+        if (hasReversal) voided.add(p.id);
+      }
+    });
+    return voided;
+  }, [payments]);
+
   const canVoidPayment = (payment: Payment) => {
     const amount = parseFloat(payment.amount);
     const isVoidEntry = amount < 0 || payment.paymentDesc?.includes('VOID');
-    return !isVoidEntry && amount > 0;
+    return !isVoidEntry && amount > 0 && !voidedIds.has(payment.id);
   };
 
   const getDocumentTypeIcon = (type: string) => {
@@ -357,6 +377,7 @@ export function PaymentsPage() {
         render: (payment) => {
           const amount = parseFloat(payment.amount);
           const isVoidEntry = amount < 0 || payment.paymentDesc?.includes('VOID');
+          const isVoided = voidedIds.has(payment.id);
 
           return (
             <Group gap={4}>
@@ -364,6 +385,7 @@ export function PaymentsPage() {
                 size="sm"
                 fw={500}
                 c="blue"
+                td={isVoided ? 'line-through' : undefined}
                 onClick={(e) => {
                   e.stopPropagation();
                   handleViewDocument(payment);
@@ -374,6 +396,9 @@ export function PaymentsPage() {
               </Text>
               {isVoidEntry && (
                 <Badge size="xs" color="red" variant="light">VOID</Badge>
+              )}
+              {isVoided && (
+                <Badge size="xs" color="red" variant="outline">Voided</Badge>
               )}
             </Group>
           );
@@ -479,7 +504,7 @@ export function PaymentsPage() {
         },
       },
     ],
-    [handleViewDocument, handleVoidClick, resolveMethod, resolveNotes, processedByNames]
+    [handleViewDocument, handleVoidClick, resolveMethod, resolveNotes, processedByNames, voidedIds]
   );
 
   return (

@@ -41,7 +41,7 @@ export class CreditCheckService {
     this.db = db;
   }
 
-  async checkClientCredit(clientId: number): Promise<CreditCheckResult> {
+  async checkClientCredit(clientId: number, pendingAmount = 0): Promise<CreditCheckResult> {
     // Get client data
     const client = await this.db
       .select()
@@ -132,11 +132,14 @@ export class CreditCheckService {
       requiresAdminOverride = true;
     }
 
-    // Check if over credit limit
-    if (creditLimit > 0 && currentBalance >= creditLimit) {
+    // Check if over credit limit, including the invoice currently being
+    // issued (SALES-10) - otherwise a single invoice that alone exceeds the
+    // limit sails through, and only the *next* invoice gets blocked.
+    const projectedBalance = currentBalance + pendingAmount;
+    if (creditLimit > 0 && projectedBalance >= creditLimit) {
       reasons.push({
         type: 'exceeded_credit_limit',
-        message: `Client has exceeded their credit limit. Balance: $${currentBalance.toFixed(2)}, Limit: $${creditLimit.toFixed(2)}.`,
+        message: `Client has exceeded their credit limit. Balance: $${projectedBalance.toFixed(2)}, Limit: $${creditLimit.toFixed(2)}.`,
         severity: 'block',
       });
       requiresAdminOverride = true;
@@ -149,7 +152,7 @@ export class CreditCheckService {
       requiresAdminOverride,
       reasons,
       creditLimit,
-      currentBalance,
+      currentBalance: projectedBalance,
       overdueAmount,
       overdueInvoiceCount,
       isBadCredit,

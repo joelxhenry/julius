@@ -470,7 +470,9 @@ export function QuotationCreatePage() {
         quoteDate: quoteDate.toISOString().split('T')[0],
         salespersonId,
         clientId,
-        clientName: client?.clientName || null,
+        // Fall back to the typed walk-in name when no saved client was selected,
+        // so a walk-in customer's name isn't silently dropped (SALES-20).
+        clientName: client?.clientName || clientSearch.trim() || null,
         clientAddress1: client?.address1 || null,
         clientAddress2: client?.address2 || null,
         clientPhone: client?.phone || null,

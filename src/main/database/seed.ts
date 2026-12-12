@@ -10,6 +10,8 @@ import { seedRecomputeCreditNoteTotals } from './seedRecomputeCreditNoteTotals';
 import { seedReconcileCreditNoteStatus } from './seedReconcileCreditNoteStatus';
 import { seedNormalizeCreditTerms } from './seedNormalizeCreditTerms';
 import { seedRecomputeCreditStanding } from './seedRecomputeCreditStanding';
+import { seedPaymentMethods } from './seedPaymentMethods';
+import { seedSwapInvoicePaymentColumns } from './seedSwapInvoicePaymentColumns';
 import { reportError } from '../services/errorSanitizer';
 
 function hashPassword(password: string): string {
@@ -101,6 +103,7 @@ export async function runSeeds(db: NodePgDatabase<typeof schema>): Promise<void>
 
   try {
     await seedSuperUser(db);
+    await seedPaymentMethods(db);
     console.log('Database seeding completed successfully');
   } catch (error) {
     console.error('Database seeding failed:', error);
@@ -134,6 +137,7 @@ export async function runBackgroundSeeds(
     { task: 'reconcileCreditNoteStatus', label: 'Reconciling credit-note statuses', run: () => seedReconcileCreditNoteStatus(db) },
     { task: 'normalizeCreditTerms', label: 'Normalizing credit terms', run: () => seedNormalizeCreditTerms(db) },
     { task: 'recomputeCreditStanding', label: 'Updating client credit standing', run: () => seedRecomputeCreditStanding(db) },
+    { task: 'swapInvoicePaymentColumns', label: 'Fixing swapped payment method/notes columns', run: () => seedSwapInvoicePaymentColumns(db) },
   ];
 
   for (const { task, label, run } of tasks) {

@@ -96,8 +96,8 @@ export function NewPartModal({ opened, onClose, onCreated }: NewPartModalProps) 
   const form = useForm<InventoryFormValues>({
     initialValues: INITIAL_VALUES,
     validate: {
-      sku: (value) => (!value ? 'Part Number is required' : null),
-      description1: (value) => (!value ? 'Description is required' : null),
+      sku: (value) => (!value.trim() ? 'Part Number is required' : null),
+      description1: (value) => (!value.trim() ? 'Description is required' : null),
       price: (value) => (value < 0 ? 'Price cannot be negative' : null),
       cost: (value) => (value < 0 ? 'Cost cannot be negative' : null),
     },
@@ -119,8 +119,8 @@ export function NewPartModal({ opened, onClose, onCreated }: NewPartModalProps) 
 
     try {
       const data = {
-        sku: values.sku,
-        description1: values.description1 || null,
+        sku: values.sku.trim(),
+        description1: values.description1.trim() || null,
         description2: values.description2 || null,
         category: arrayToJsonString(values.categories),
         model: arrayToJsonString(values.models),
@@ -179,6 +179,7 @@ export function NewPartModal({ opened, onClose, onCreated }: NewPartModalProps) 
                 label="Part Number"
                 placeholder="Enter part number"
                 required
+                maxLength={50}
                 data-autofocus
                 {...form.getInputProps('sku')}
               />
@@ -189,6 +190,7 @@ export function NewPartModal({ opened, onClose, onCreated }: NewPartModalProps) 
                 label="Description"
                 placeholder="Primary description"
                 required
+                maxLength={200}
                 {...form.getInputProps('description1')}
               />
 
@@ -196,6 +198,7 @@ export function NewPartModal({ opened, onClose, onCreated }: NewPartModalProps) 
                 label="Additional Description"
                 placeholder="Secondary description or notes"
                 rows={2}
+                maxLength={200}
                 {...form.getInputProps('description2')}
               />
 
@@ -217,18 +220,21 @@ export function NewPartModal({ opened, onClose, onCreated }: NewPartModalProps) 
                 <TextInput
                   label="Location"
                   placeholder="Warehouse location"
+                  maxLength={20}
                   {...form.getInputProps('location')}
                 />
                 <NumberInput
                   label="Current Quantity"
                   placeholder="0"
                   min={0}
+                  max={2147483647}
                   {...form.getInputProps('quantity')}
                 />
                 <NumberInput
                   label="Minimum Level"
                   placeholder="0"
                   min={0}
+                  max={2147483647}
                   description="Low stock alert threshold"
                   {...form.getInputProps('minLevel')}
                 />
@@ -250,6 +256,7 @@ export function NewPartModal({ opened, onClose, onCreated }: NewPartModalProps) 
                     label="Cost"
                     placeholder="0.00"
                     min={0}
+                    max={9999999999999.99}
                     decimalScale={2}
                     fixedDecimalScale
                     thousandSeparator
@@ -266,6 +273,7 @@ export function NewPartModal({ opened, onClose, onCreated }: NewPartModalProps) 
                     label="Selling Price"
                     placeholder="0.00"
                     min={0}
+                    max={9999999999999.99}
                     decimalScale={2}
                     fixedDecimalScale
                     thousandSeparator
@@ -284,6 +292,7 @@ export function NewPartModal({ opened, onClose, onCreated }: NewPartModalProps) 
                   label="Wholesale Price"
                   placeholder="0.00"
                   min={0}
+                  max={9999999999999.99}
                   decimalScale={2}
                   fixedDecimalScale
                   thousandSeparator

@@ -30,6 +30,7 @@ import { useDebouncedValue } from '@mantine/hooks';
 import { DataTable, Column } from '../../components/common/DataTable';
 import { PermissionButton, usePermissions } from '../../permissions';
 import { useListState, useRestoreGuard, wasPersisted } from '../../hooks/useListState';
+import { SupplierEditModal, type Supplier as FullSupplier } from '../../components/suppliers';
 
 interface Supplier {
   id: number;
@@ -63,8 +64,22 @@ export function SuppliersPage() {
   const [activeOnly, setActiveOnly] = useListState('suppliers:activeOnly', true);
   const skipInitialFetch = useRestoreGuard('suppliers:suppliers');
   const skipInitialPageReset = useRestoreGuard('suppliers:suppliers');
+  const [editingSupplier, setEditingSupplier] = useState<FullSupplier | null>(null);
 
   const pageSize = 20;
+
+  const requestEditSupplier = async (supplier: Supplier) => {
+    const result = await window.electron.invoke(IpcChannel.GET_SUPPLIER, { id: supplier.id });
+    if (result.success && result.data) {
+      setEditingSupplier(result.data);
+    } else {
+      notifications.show({
+        title: 'Error',
+        message: result.error || 'Failed to load supplier',
+        color: 'red',
+      });
+    }
+  };
 
   const fetchSuppliers = useCallback(async () => {
     setLoading(true);
@@ -240,7 +255,7 @@ export function SuppliersPage() {
               <Menu.Dropdown>
                 <Menu.Item
                   leftSection={<IconEdit size={14} />}
-                  {...bind(`/suppliers/${supplier.id}/edit`)}
+                  onClick={() => requestEditSupplier(supplier)}
                 >
                   Edit
                 </Menu.Item>
@@ -323,6 +338,15 @@ export function SuppliersPage() {
           />
         </Stack>
       </Paper>
+
+      {editingSupplier && (
+        <SupplierEditModal
+          opened={!!editingSupplier}
+          onClose={() => setEditingSupplier(null)}
+          supplier={editingSupplier}
+          onSave={fetchSuppliers}
+        />
+      )}
     </Stack>
   );
 }

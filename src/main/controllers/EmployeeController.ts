@@ -135,7 +135,14 @@ export class EmployeeController extends BaseController<EmployeeService> {
 
   async create(data: schema.InsertEmployee) {
     try {
-      const employee = await this.service.create(data);
+      if (!data.firstName?.trim() || !data.lastName?.trim()) {
+        return { success: false, error: 'First name and last name are required' };
+      }
+      const employee = await this.service.create({
+        ...data,
+        firstName: data.firstName.trim(),
+        lastName: data.lastName.trim(),
+      });
       return this.wrapSuccess(this.sanitize(employee));
     } catch (error) {
       return this.handleError(error);
@@ -144,11 +151,26 @@ export class EmployeeController extends BaseController<EmployeeService> {
 
   async update(id: number, data: Partial<schema.InsertEmployee>) {
     try {
-      const employee = await this.service.update(id, data);
+      if (data.firstName !== undefined && !data.firstName?.trim()) {
+        return { success: false, error: 'First name is required' };
+      }
+      if (data.lastName !== undefined && !data.lastName?.trim()) {
+        return { success: false, error: 'Last name is required' };
+      }
+      const trimmed = {
+        ...data,
+        ...(data.firstName !== undefined ? { firstName: data.firstName.trim() } : {}),
+        ...(data.lastName !== undefined ? { lastName: data.lastName.trim() } : {}),
+      };
+      const employee = await this.service.update(id, trimmed);
       if (!employee) {
         return { success: false, error: 'Employee not found' };
       }
-      return this.wrapSuccess(this.sanitize(employee));
+      // Resolve effective (role + direct) permissions, same as authenticate(),
+      // so a profile/employee save doesn't hand back just the direct `{}` map
+      // and collapse the signed-in user's sidebar to whatever that implies.
+      const withPermissions = await this.service.withEffectivePermissions(this.sanitize(employee)!);
+      return this.wrapSuccess(withPermissions);
     } catch (error) {
       return this.handleError(error);
     }

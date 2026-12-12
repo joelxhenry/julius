@@ -179,6 +179,7 @@ export function RoleEditorPage() {
             placeholder="e.g. Cashier, Stock Clerk, Manager"
             value={name}
             onChange={(e) => setName(e.currentTarget.value)}
+            maxLength={60}
             required
           />
           <TextInput
@@ -186,6 +187,7 @@ export function RoleEditorPage() {
             placeholder="What this role is for"
             value={description}
             onChange={(e) => setDescription(e.currentTarget.value)}
+            maxLength={200}
           />
           <Divider />
           <Group justify="space-between" wrap="nowrap">

@@ -409,8 +409,53 @@ export class InventoryService extends BaseService<
       .orderBy(asc(schema.inventory.sku));
   }
 
+  /**
+   * Reactivates an archived item. If it was archived (see archiveAndFreeSku)
+   * and the original sku hasn't since been reused by a different part, the
+   * original sku is restored so existing quotations/invoices lines (which
+   * reference it by text, not FK) resolve again; otherwise it keeps the
+   * archived sku rather than collide with the part that now owns that number.
+   */
   async activate(id: number): Promise<schema.Inventory | null> {
-    return this.update(id, { isActive: true });
+    const item = await this.findById(id);
+    if (!item) return null;
+
+    if (!item.archivedFromSku) {
+      return this.update(id, { isActive: true });
+    }
+
+    const restoredSku = item.archivedFromSku;
+    const [existing] = await this.db
+      .select({ id: schema.inventory.id })
+      .from(schema.inventory)
+      .where(eq(schema.inventory.sku, restoredSku))
+      .limit(1);
+
+    if (existing) {
+      // The original number is now someone else's part - keep the archived
+      // sku rather than collide, but still allow reactivating.
+      return this.update(id, { isActive: true });
+    }
+
+    return this.db.transaction(async (tx) => {
+      const [updated] = await tx
+        .update(schema.inventory)
+        .set({ sku: restoredSku, archivedFromSku: null, isActive: true, updatedAt: new Date() })
+        .where(eq(schema.inventory.id, id))
+        .returning();
+
+      await tx
+        .update(schema.variants)
+        .set({ variantSku: restoredSku, updatedAt: new Date() })
+        .where(and(eq(schema.variants.parentSku, restoredSku), eq(schema.variants.isBase, true)));
+
+      await tx
+        .update(schema.inventoryImages)
+        .set({ sku: restoredSku })
+        .where(eq(schema.inventoryImages.sku, item.sku));
+
+      return updated || null;
+    });
   }
 
   async deactivate(id: number): Promise<schema.Inventory | null> {
@@ -514,7 +559,7 @@ export class InventoryService extends BaseService<
     await this.db.transaction(async (tx) => {
       await tx
         .update(schema.inventory)
-        .set({ sku: newSku, isActive: false, updatedAt: new Date() })
+        .set({ sku: newSku, archivedFromSku: oldSku, isActive: false, updatedAt: new Date() })
         .where(eq(schema.inventory.id, item.id));
 
       // The base variant's sku mirrors the inventory sku by convention (see

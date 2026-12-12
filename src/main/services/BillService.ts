@@ -89,6 +89,20 @@ export class BillService extends BaseService<
       .orderBy(desc(schema.bills.billDate));
   }
 
+  /**
+   * Bills reference the supplier by company name (the FK target), not id, so
+   * callers that only have the supplier's id need the name resolved first.
+   */
+  async findBySupplierId(supplierId: number): Promise<schema.Bill[]> {
+    const results = await this.db
+      .select({ bill: schema.bills })
+      .from(schema.bills)
+      .innerJoin(schema.suppliers, eq(schema.suppliers.company, schema.bills.supplier))
+      .where(eq(schema.suppliers.id, supplierId))
+      .orderBy(desc(schema.bills.billDate));
+    return results.map((r) => r.bill);
+  }
+
   async findUnpaid(): Promise<schema.Bill[]> {
     // Find bills where totalPaid < total
     const allBills = await this.db

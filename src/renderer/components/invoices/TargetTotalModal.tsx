@@ -45,7 +45,12 @@ export function TargetTotalModal({
 
   // Calculate required discount percentage
   const calculatedDiscount = useMemo(() => {
-    if (targetTotal <= 0 || listPriceSubTotal <= 0) return null;
+    if (listPriceSubTotal <= 0) {
+      return { percent: null, error: 'Add line items before calculating a target total' };
+    }
+    if (targetTotal <= 0) {
+      return { percent: null, error: 'Enter a target total greater than $0' };
+    }
 
     // Formula: targetTotal = listPriceSubTotal * (1 - discount/100) * (1 + taxRate)
     // Solving for discount: discount = (1 - (targetTotal / (listPriceSubTotal * (1 + taxRate)))) * 100
@@ -97,7 +102,7 @@ export function TargetTotalModal({
     }
   };
 
-  const canApply = calculatedDiscount?.percent !== null && !calculatedDiscount?.error;
+  const canApply = !!calculatedDiscount && calculatedDiscount.percent !== null && !calculatedDiscount.error;
 
   return (
     <Modal opened={opened} onClose={onClose} title="Calculate Discount for Target Total" size="md" centered>

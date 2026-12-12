@@ -344,6 +344,7 @@ export function InvoiceLineItemsTable({
                           }}
                           onKeyDown={(e) => handleCellKeyDown(e, idx, 'quantity')}
                           min={0}
+                          allowDecimal={false}
                           ta="center"
                           readOnly={readOnly}
                           styles={{ input: { fontSize: compact ? 12 : 14, fontWeight: 600 } }}

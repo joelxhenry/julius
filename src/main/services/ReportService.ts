@@ -1,5 +1,5 @@
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
-import { and, or, gte, lte, eq, count, sql, desc, isNull } from 'drizzle-orm';
+import { and, or, gte, lte, eq, ne, count, sql, desc, isNull } from 'drizzle-orm';
 import * as schema from '../database/schema';
 import { canonicalizePaymentType, CANONICAL_PAYMENT_TYPES } from '../../shared/constants/payments';
 import {
@@ -234,7 +234,10 @@ export class ReportService {
     const { startDate, endDate } = params;
 
     // ── Invoice aggregates (Net / Tax / Gross + distinct customers) ──
-    const invConditions = [];
+    const invConditions = [
+      ne(schema.invoices.status, 'cancelled'),
+      eq(schema.invoices.isArchived, false),
+    ];
     if (startDate) invConditions.push(gte(schema.invoices.invDate, startDate));
     if (endDate) invConditions.push(lte(schema.invoices.invDate, endDate));
 
@@ -254,6 +257,8 @@ export class ReportService {
     const discConditions = [
       eq(schema.documentLineItems.documentType, 'INVOICE'),
       sql`CAST(${schema.documentLineItems.discount} AS numeric) > 0`,
+      ne(schema.invoices.status, 'cancelled'),
+      eq(schema.invoices.isArchived, false),
     ];
     if (startDate) discConditions.push(gte(schema.invoices.invDate, startDate));
     if (endDate) discConditions.push(lte(schema.invoices.invDate, endDate));

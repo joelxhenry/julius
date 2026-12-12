@@ -135,6 +135,7 @@ export function InterfaceSettingsTab() {
             min={1}
             max={20}
             step={1}
+            allowDecimal={false}
             required
           />
         </Stack>
@@ -160,6 +161,7 @@ export function InterfaceSettingsTab() {
             min={0}
             max={20}
             step={1}
+            allowDecimal={false}
           />
         </Stack>
       </Paper>
@@ -184,6 +186,7 @@ export function InterfaceSettingsTab() {
             min={0}
             max={20}
             step={1}
+            allowDecimal={false}
           />
         </Stack>
       </Paper>

@@ -29,7 +29,7 @@ import {
 } from '@tabler/icons-react';
 import { IpcChannel } from '../../../shared/types/ipc';
 
-interface Supplier {
+export interface Supplier {
   id: number;
   company: string;
   address1: string | null;
@@ -103,7 +103,12 @@ export function SupplierEditModal({ opened, onClose, supplier, onSave }: Supplie
       terms: '',
     },
     validate: {
-      company: (value) => (!value ? 'Company name is required' : null),
+      company: (value) =>
+        !value.trim()
+          ? 'Company name is required'
+          : value.length > 100
+            ? 'Company name must be 100 characters or fewer'
+            : null,
       discountPct: (value) =>
         value !== null && (value < 0 || value > 100) ? 'Must be between 0 and 100' : null,
       credit: (value) => (value !== null && value < 0 ? 'Cannot be negative' : null),
@@ -142,7 +147,7 @@ export function SupplierEditModal({ opened, onClose, supplier, onSave }: Supplie
 
     try {
       const data = {
-        company: values.company,
+        company: values.company.trim(),
         address1: values.address1 || null,
         address2: values.address2 || null,
         address3: values.address3 || null,
@@ -226,6 +231,7 @@ export function SupplierEditModal({ opened, onClose, supplier, onSave }: Supplie
                   label="Company Name"
                   placeholder="Enter company name"
                   required
+                  maxLength={100}
                   {...form.getInputProps('company')}
                 />
 

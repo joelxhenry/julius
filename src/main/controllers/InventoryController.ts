@@ -150,7 +150,17 @@ export class InventoryController extends BaseController<InventoryService> {
 
   async create(data: schema.InsertInventory) {
     try {
-      const item = await this.service.create(data);
+      if (!data.sku?.trim()) {
+        return { success: false, error: 'Part Number is required' };
+      }
+      if (!data.description1?.trim()) {
+        return { success: false, error: 'Description is required' };
+      }
+      const item = await this.service.create({
+        ...data,
+        sku: data.sku.trim(),
+        description1: data.description1.trim(),
+      });
       return this.wrapSuccess(item);
     } catch (error) {
       return this.handleError(error);

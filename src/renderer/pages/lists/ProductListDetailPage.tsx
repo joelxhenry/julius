@@ -324,6 +324,7 @@ export function ProductListDetailPage() {
             value={title}
             onChange={(e) => setTitle(e.currentTarget.value)}
             disabled={!canManage}
+            maxLength={150}
           />
           <Textarea
             label="Note"

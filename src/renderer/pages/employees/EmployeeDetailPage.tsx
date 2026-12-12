@@ -146,7 +146,6 @@ export function EmployeeDetailPage() {
   };
 
   const handleDelete = () => {
-    console.log("Button was clicked to delete", employee);
     if (!employee) return;
     const name = employeeDisplayName(employee);
     modals.openConfirmModal({

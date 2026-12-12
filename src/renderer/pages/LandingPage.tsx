@@ -11,7 +11,8 @@ import {
 import { ActionCard } from '../components/common/ActionCard';
 import { PinVerificationModal } from '../components/auth/PinVerificationModal';
 import { useProtectedTabNavigation } from '../hooks/useProtectedTabNavigation';
-import { getRouteDescription } from '../router/permissions';
+import { getRouteDescription, getRoutePermission } from '../router/permissions';
+import { usePermissions } from '../permissions';
 
 const actionItems = [
   {
@@ -89,9 +90,18 @@ export function LandingPage() {
     handlePinVerified,
     handlePinModalClose,
   } = useProtectedTabNavigation();
+  const { can } = usePermissions();
 
-  // Quick Actions shows every option regardless of permission; restrictions are
-  // still enforced on click via navigateTo (PIN prompt / access check).
+  // Only show quick actions the current user can actually open - clicking
+  // through to a PIN prompt for every hidden feature just to find out it's
+  // off-limits is confusing, not a real safeguard (EMP-08).
+  const visibleActionItems = actionItems.filter((item) => {
+    const permission = getRoutePermission(item.path);
+    return !permission || can(permission);
+  });
+  const dashboardPermission = getRoutePermission(dashboardItem.path);
+  const canViewDashboard = !dashboardPermission || can(dashboardPermission);
+
   return (
     <>
       <Box p="xl" maw={1200} mx="auto">
@@ -104,7 +114,7 @@ export function LandingPage() {
           </Stack>
 
           <SimpleGrid cols={{ base: 1, sm: 2, md: 3 }} spacing="md">
-            {actionItems.map((item) => (
+            {visibleActionItems.map((item) => (
               <ActionCard
                 key={item.id}
                 icon={item.icon}
@@ -118,17 +128,19 @@ export function LandingPage() {
             ))}
           </SimpleGrid>
 
-          <Box>
-            <ActionCard
-              icon={dashboardItem.icon}
-              title={dashboardItem.title}
-              description={dashboardItem.description}
-              shortcut={dashboardItem.shortcut}
-              onClick={(e) => navigateTo(dashboardItem.path, e)}
-              onContextMenu={bind(dashboardItem.path).onContextMenu}
-              color={dashboardItem.color}
-            />
-          </Box>
+          {canViewDashboard && (
+            <Box>
+              <ActionCard
+                icon={dashboardItem.icon}
+                title={dashboardItem.title}
+                description={dashboardItem.description}
+                shortcut={dashboardItem.shortcut}
+                onClick={(e) => navigateTo(dashboardItem.path, e)}
+                onContextMenu={bind(dashboardItem.path).onContextMenu}
+                color={dashboardItem.color}
+              />
+            </Box>
+          )}
 
           <Group justify="center" gap="xs" mt="md">
             <Text size="sm" c="dimmed">
