@@ -550,7 +550,7 @@ export function InventoryDetailPage() {
 
         // Create transaction record. For variants, sku stays the parent SKU and
         // variantSku carries the variant (matching the schema convention).
-        await window.electron.invoke(IpcChannel.CREATE_INVENTORY_TRANSACTION, {
+        const txResult = await window.electron.invoke(IpcChannel.CREATE_INVENTORY_TRANSACTION, {
           sku: item.sku,
           variantSku: targetVariant ? targetVariant.variantSku : null,
           activity: 'ADJ',
@@ -561,14 +561,22 @@ export function InventoryDetailPage() {
           createdByName: user ? employeeDisplayName(user) : null,
         });
 
-        notifications.show({
-          title: 'Stock Adjusted',
-          message: targetVariant
-            ? `${targetVariant.variantSku} quantity updated to ${newQuantity}`
-            : `Quantity updated to ${newQuantity} ${item.unit}`,
-          color: 'green',
-          icon: <IconCheck size={16} />,
-        });
+        if (txResult.success) {
+          notifications.show({
+            title: 'Stock Adjusted',
+            message: targetVariant
+              ? `${targetVariant.variantSku} quantity updated to ${newQuantity}`
+              : `Quantity updated to ${newQuantity} ${item.unit}`,
+            color: 'green',
+            icon: <IconCheck size={16} />,
+          });
+        } else {
+          notifications.show({
+            title: 'Stock Updated, Audit Log Failed',
+            message: `Quantity is now ${newQuantity}, but the adjustment record could not be saved: ${txResult.error || 'unknown error'}`,
+            color: 'yellow',
+          });
+        }
 
         if (targetVariant) {
           // Reflect the new variant quantity locally.

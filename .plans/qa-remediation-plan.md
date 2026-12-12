@@ -2,10 +2,9 @@
 
 ## Status (as of this write-up)
 
-**Done:** Phase 0 (all 5 foundational fixes), Phase 1 (all 4 Critical findings), Phase 2 (all 26 High findings), Phase 3 (all 35 Medium findings), and Phase 4 (all 33 Low findings). See the ✅ markers below.
-**Not started:** Phase 5 (code-only verification).
+**Done:** Phase 0 (all 5 foundational fixes), Phase 1 (all 4 Critical findings), Phase 2 (all 26 High findings), Phase 3 (all 35 Medium findings), Phase 4 (all 33 Low findings), and Phase 5 (all 9 code-only risks verified; 1 confirmed and fixed, 8 already resolved as side effects of earlier phases). See the ✅ markers below.
 **Commit note:** Phase 4's edits landed in a separate session from a prior commit titled "Phase 3" (`5928c0e`) — a concurrent commit on this branch ran `git add`/`git commit` while Phase 4 work was still in progress in this session, sweeping most of the Phase 4 file changes in under that commit's message/description by accident. That commit's own message and this plan's state at the time only describe Phase 3; treat its diff as Phase 3 **plus** most of Phase 4. The remaining two files (`src/main.ts`, `src/renderer/components/invoices/FloatingAlerts.tsx`) plus this plan update are committed separately, after the fact, as the actual "Phase 4" commit.
-**Not yet verified by running the app** — no Electron launch in this session, and `tsc` still can't run (the repo's pinned TypeScript 4.5.4 can't parse its own `@types/node`, a pre-existing issue). `npm run lint` was run after Phase 4: 42 errors (down from the Phase 3 baseline of 44; no new errors in files touched this phase), warnings unchanged aside from line-number shifts. Run the manual tests below before trusting this in production.
+**Not yet verified by running the app** — no Electron launch in this session, and `tsc` still can't run (the repo's pinned TypeScript 4.5.4 can't parse its own `@types/node`, a pre-existing issue). `npm run lint` was run after Phase 4: 42 errors (down from the Phase 3 baseline of 44; no new errors in files touched this phase), warnings unchanged aside from line-number shifts. Phase 5's single edit (`InventoryDetailPage.tsx`) was linted individually afterward: 0 errors, same 5 pre-existing warnings as before the edit. Run the manual tests below before trusting this in production.
 **Items investigated but intentionally left unchanged:**
 - SALES-16, INV-16, SYS-09, SYS-20, MONEY-11 — already resolved by earlier phases; verified by reading the current code, no further change needed.
 - MONEY-16 (stale "Admin Override Applied" banner) — audited every place `adminOverride` state and the override alert are read; found no code path where it could leak across invoices or tabs. The QA report itself flagged this as unconfirmed. No fix applied; re-test live and report back if it still reproduces.
@@ -224,22 +223,25 @@ Mostly independent one-line/one-file fixes. Several were already resolved by ear
 
 ---
 
-## Phase 5 — Verify code-only risks (section 6), fix only if confirmed — not started
+## Phase 5 — Verify code-only risks (section 6), fix only if confirmed ✅ done
 
-These were found by reading the code but never reproduced. Spend an hour reproducing each with the steps below; only write a fix for the ones that actually reproduce. CO-5 and CO-13 are likely already resolved as side effects of this phase's SALES-11 and GAP-14 fixes respectively — worth a quick re-check rather than a fresh investigation.
+These were found by reading the code but never reproduced live (no Electron launch this session — verified by reading the current code at each site instead, same approach used for the "already resolved" items in earlier phases). Of the 9 risks, 8 were confirmed already resolved as side effects of earlier phases; 1 (CO-8) reproduced as a genuine gap and was fixed.
 
-| # | How to check | If confirmed, fix |
+| # | Finding | Resolution |
 |---|---|---|
-| CO-3 | Force a restore failure on a multi-line return, compare lines/totals/stock | Wrap in a transaction (part of SALES-13/T14) |
-| CO-5 | Save an invoice with qty 1.5, check SALE rows and stock | Resolved by SALES-11's input constraint |
-| CO-6 | Compare picker "Qty:" to list quantity after a sale + Bulk Update | Should already be resolved by the INV-06 fix — re-verify |
-| CO-7 | Call `findLowStock` after a sale, compare to variant totals | Should already be resolved by the INV-06 fix — re-verify |
-| CO-8 | Force the ledger insert to fail during Adjust Stock, check variant quantity | Wrap Adjust Stock's two calls in one transaction |
-| CO-9 | In a **test** database only, read a hash via `GET_EMPLOYEES`, try signing in with it | Resolved by dropping the plaintext-equality branch in SYS-23 |
-| CO-10 | In a test database, rename `admin`, try the default fallback sign-in | Resolved by removing/gating the fallback admin in SYS-23 |
-| CO-11 | n/a — operational | Deactivate/delete leftover `zztest_*` accounts and roles before go-live |
-| CO-13 | Archive then Reactivate a part, compare inventory vs. variant SKU | Fix alongside GAP-14 |
-| CO-14 | Force the transactions call to fail after header+lines save | Part of GAP-03's fix (wrap plain Issue in a transaction) |
+| CO-3 ✅ (already resolved) | Force a restore failure on a multi-line return, compare lines/totals/stock | `CreditNoteService.restoreInventoryForCreditNote` is already wrapped in `this.db.transaction()` and throws (doesn't silently continue) when a line's SKU isn't found — confirmed in code, matches T14/T12's Phase 2 claim. No further change. |
+| CO-5 ✅ (already resolved) | Save an invoice with qty 1.5, check SALE rows and stock | `allowDecimal={false}` is in place on the invoice/quotation/return quantity inputs per SALES-11. No further change. |
+| CO-6 ✅ (already resolved) | Compare picker "Qty:" to list quantity after a sale + Bulk Update | `InventoryService.searchWithVariants` (the line-item picker's data source) returns `quantity: variant.quantity` directly from the variants table — the same source `updateStock`/`findLowStock` write/read after INV-06. No divergence possible. No further change. |
+| CO-7 ✅ (already resolved) | Call `findLowStock` after a sale, compare to variant totals | `InventoryService.findLowStock` joins to the base variant and uses `baseQuantity ?? inventory.quantity` — confirmed already fixed in Phase 1 (INV-06). No further change. |
+| CO-8 ✅ **fixed this phase** | Force the ledger insert to fail during Adjust Stock, check variant quantity | Confirmed real: `InventoryDetailPage.tsx`'s `performStockAdjust` updated the stock quantity, then fired the "Stock Adjusted" success toast *without ever checking the result* of the follow-up `CREATE_INVENTORY_TRANSACTION` ledger call — a failed ledger write left the quantity changed with no audit trail and a false success message. (`BulkStockUpdatePage.tsx` and `MassUpdatePage.tsx` already guarded against this exact risk by checking the ledger result and showing "Stock updated, but audit log failed" — Adjust Stock was the one path that didn't.) Fixed by adding the same check: Adjust Stock now shows a yellow "Stock Updated, Audit Log Failed" warning (naming the new quantity and the error) instead of a false green success when the ledger write fails. Not changed to a full DB transaction, matching the codebase's own established convention for this exact two-call pattern (honest reporting over atomicity) rather than introducing a new, inconsistent fix. |
+| CO-9 ✅ (already resolved) | In a **test** database only, read a hash via `GET_EMPLOYEES`, try signing in with it | `EmployeeService.ts` has no plaintext-equality branch — verify only accepts the new salted `scrypt$...` format or (for not-yet-migrated accounts) the legacy sha256 hash, never a raw string match; `passwordHash` is also stripped from every employee response (P0-B). No further change. |
+| CO-10 ✅ (already resolved) | In a test database, rename `admin`, try the default fallback sign-in | No `admin`/`0609` fallback found anywhere in `EmployeeService.ts` — confirmed removed per SYS-23. No further change. |
+| CO-11 — operational, not code | n/a | Still outstanding as an operational task, not a code fix: deactivate/delete leftover `zztest_*` accounts and roles before go-live. |
+| CO-13 ✅ (already resolved) | Archive then Reactivate a part, compare inventory vs. variant SKU | `InventoryService.activate` restores `inventory.sku`, the base variant's `variantSku` (via the same `variants.parent_sku` ON UPDATE CASCADE that `archiveAndFreeSku` relies on), and `inventory_images.sku` all within one transaction — confirmed consistent with GAP-14's Phase 3 claim. No further change. |
+| CO-14 ✅ (already resolved) | Force the transactions call to fail after header+lines save | `InvoiceService.createInvoiceIssued` wraps invoice header insert, line items insert, and the stock-deduction/ledger loop all inside one `this.db.transaction()` — confirmed in code, matches GAP-03's Phase 2 claim. No further change. |
+
+**Files changed this phase:** `src/renderer/pages/inventory/InventoryDetailPage.tsx` (CO-8 only).
+**Manual test (CO-8):** Adjust Stock on a part, with a way to force the ledger insert to fail (e.g. temporarily revoke the DB permission on `inventory_transactions`, or disconnect between the two calls) — confirm the quantity still updates but the toast turns into a yellow "Stock Updated, Audit Log Failed" warning instead of a green success, and that warning names the real error. Then run it normally (no induced failure) and confirm the ordinary green "Stock Adjusted" toast still appears.
 
 *(CO-1, CO-2, CO-4, CO-12 removed from this list — already fixed in Phase 0/1.)*
 
@@ -253,4 +255,4 @@ These were found by reading the code but never reproduced. Spend an hour reprodu
 - Before trusting Phase 0/1/2/3 in production: run the app, sign in with a limited role, and work through the manual tests listed under each ✅ item above — none of this was verified by running Electron, only by reading the code carefully.
 - Before anything else: apply migrations `0035_dashing_patch.sql` and `0036_volatile_firelord.sql` (run `npm run db:migrate`, or let the app's startup migration step do it) — covers the still-pending `payments.voided_payment_id` (MONEY-14), plus this phase's `quotations.status` (SALES-18) and `inventory.archived_from_sku` (GAP-14). The app won't run correctly against a real database until these land.
 - Now that Phase 3 has landed, pay particular attention to the Invoices list rewrite (GAP-13 — the Recent/All tabs were collapsed into one paginated+filterable view) and the Save & Pay payment-column swap (SALES-03 — changes what gets written for every new Cash/Card/etc. payment, plus a background-seed backfill of old rows) when re-testing Sales.
-- Treat this as a multi-session effort — Phase 4 (Low) is a reasonable next delivery since nothing in it is data-corrupting on its own; Phase 5 (code-only risk verification) can follow.
+- Treat this as a multi-session effort — Phase 4 (Low) is a reasonable next delivery since nothing in it is data-corrupting on its own. Phase 5 (code-only risk verification) is now done; its one fix (CO-8) is Low-severity and not data-corrupting on its own either, so it can ship in the same delivery as Phase 4 or on its own.
